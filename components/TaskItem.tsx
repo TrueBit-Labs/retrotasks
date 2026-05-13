@@ -1,0 +1,195 @@
+'use client';
+
+import React, { useState, useRef, useEffect } from 'react';
+import { Play, Pause, CheckCircle2, Trash2 } from 'lucide-react';
+import { Task } from '../lib/objects/Task';
+import { taskService } from '../lib/services/TaskService';
+import * as chrono from 'chrono-node';
+
+interface TaskItemProps {
+  task: Task;
+  onKeyDown: (e: React.KeyboardEvent, id: string) => void;
+  onUpdate: () => void;
+  depth: number;
+  projectColors?: Record<string, string>;
+}
+
+export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, depth, projectColors = {} }) => {
+  const [text, setText] = useState(task.text);
+  const [detectedDate, setDetectedDate] = useState<{ date: Date, text: string, index: number } | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const isProjectMarker = task.text.startsWith('project::') || task.text.startsWith('sub-project::') || task.text.startsWith('project-end::');
+  
+  const projectColor = task.projectId ? projectColors[task.projectId] : null;
+
+  useEffect(() => {
+    setText(task.text);
+  }, [task.text]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const newText = e.target.value;
+    setText(newText);
+    
+    // Check for date if not a project marker
+    if (!newText.startsWith('project::') && !newText.startsWith('sub-project::') && !newText.startsWith('project-end::')) {
+      const results = chrono.parse(newText);
+      if (results.length > 0) {
+        const res = results[0];
+        setDetectedDate({
+          date: res.start.date(),
+          text: res.text,
+          index: res.index
+        });
+      } else {
+        setDetectedDate(null);
+      }
+    } else {
+      setDetectedDate(null);
+    }
+
+    taskService.updateTaskText(task.id, newText).then(onUpdate);
+  };
+
+  const handleKeyDownLocal = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.key === 'Tab' || e.key === 'Escape') && detectedDate) {
+      e.preventDefault();
+      e.stopPropagation();
+      
+      const newText = text.substring(0, detectedDate.index) + text.substring(detectedDate.index + detectedDate.text.length);
+      const cleanText = newText.replace(/  +/g, ' ').trimEnd();
+      
+      setText(cleanText);
+      setDetectedDate(null);
+      
+      taskService.updateTask(task.id, { text: cleanText, deadline: detectedDate.date.toISOString() }).then(onUpdate);
+      return;
+    }
+    
+    onKeyDown(e, task.id);
+  };
+
+  const handleStart = async () => {
+    await taskService.startTimer(task.id);
+    onUpdate();
+  };
+
+  const handlePause = async () => {
+    await taskService.pauseTimer(task.id);
+    onUpdate();
+  };
+
+  const handleFinish = async () => {
+    await taskService.finishTimer(task.id);
+    onUpdate();
+  };
+
+  const handleDelete = async () => {
+    await taskService.deleteTask(task.id);
+    onUpdate();
+  };
+
+  const markerStyle = isProjectMarker ? {
+    borderColor: projectColor ? `color-mix(in srgb, ${projectColor}, transparent 40%)` : '#a855f7',
+    backgroundColor: task.text.startsWith('sub-project::') 
+      ? 'transparent' 
+      : (projectColor ? `color-mix(in srgb, ${projectColor}, transparent 85%)` : 'rgba(168, 85, 247, 0.1)'),
+    color: projectColor || '#a855f7'
+  } : {};
+
+  return (
+    <div 
+      className="group flex flex-col" 
+      style={{ marginLeft: `${depth * 24}px` }}
+    >
+      <div 
+        className={`flex items-start gap-2 py-0.5 px-2 hover:bg-neutral-50 dark:hover:bg-neutral-900/50 rounded transition-colors border-l-2 ${!isProjectMarker ? 'border-transparent hover:border-neutral-200 dark:hover:border-neutral-800' : ''}`}
+        style={isProjectMarker ? markerStyle : {}}
+      >
+        <div className="flex-1 flex flex-col items-start relative">
+          <textarea
+            id={`task-input-${task.id}`}
+            ref={textareaRef}
+            value={text}
+            onChange={handleChange}
+            onKeyDown={handleKeyDownLocal}
+            placeholder={isProjectMarker ? "" : "Type task... e.g. - to start"}
+            className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${
+              isProjectMarker 
+                ? 'font-bold' 
+                : task.isCompleted ? 'text-neutral-400 line-through' : 'text-neutral-800 dark:text-neutral-200'
+            }`}
+            rows={1}
+            style={{ 
+               height: 'auto',
+               color: isProjectMarker && projectColor ? projectColor : undefined
+            }}
+            onInput={(e) => {
+              const target = e.target as HTMLTextAreaElement;
+              target.style.height = 'auto';
+              target.style.height = `${target.scrollHeight}px`;
+            }}
+          />
+          {detectedDate && (
+            <div className="text-[10px] text-blue-600 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-400 px-2 py-0.5 rounded-sm mt-1">
+              Press Tab/Esc to set deadline: {detectedDate.date.toLocaleDateString()}
+            </div>
+          )}
+        </div>
+        
+        {!isProjectMarker && (
+          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity whitespace-nowrap">
+            <div className="flex items-center gap-1">
+              {task.timerState === 'running' ? (
+                <button onClick={handlePause} title="Pause" className="hover:bg-neutral-200 dark:hover:bg-neutral-800 p-1 rounded">
+                  <Pause size={14} className="text-yellow-500 fill-yellow-500" />
+                </button>
+              ) : (
+                !task.isCompleted && (
+                  <button onClick={handleStart} title="Start" className="hover:bg-neutral-200 dark:hover:bg-neutral-800 p-1 rounded">
+                    <Play size={14} className="text-green-500 fill-green-500" />
+                  </button>
+                )
+              )}
+              
+              {!task.isCompleted && (
+                <button onClick={handleFinish} title="Finish" className="hover:bg-neutral-200 dark:hover:bg-neutral-800 p-1 rounded">
+                  <CheckCircle2 size={14} className="text-blue-500" />
+                </button>
+              )}
+
+              <button onClick={handleDelete} title="Delete" className="hover:bg-neutral-200 dark:hover:bg-neutral-800 p-1 rounded">
+                <Trash2 size={14} className="text-red-500" />
+              </button>
+            </div>
+            
+            <div className="text-[11px] text-neutral-500 font-mono min-w-[45px] text-right">
+              {formatTime(task.getCurrentTimeSpent())}
+            </div>
+          </div>
+        )}
+
+        {isProjectMarker && (
+           <button onClick={handleDelete} title="Delete Marker" className="opacity-0 group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-800 p-1 rounded transition-opacity">
+              <Trash2 size={14} className="text-neutral-400 hover:text-red-500" />
+           </button>
+        )}
+
+        {!isProjectMarker && task.deadline && (
+          <div className="flex items-center pt-0.5 whitespace-nowrap">
+            <div className="text-[10px] bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded text-neutral-500 border border-neutral-200 dark:border-neutral-700">
+              {task.deadline.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+function formatTime(seconds: number): string {
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+  return `${hrs > 0 ? hrs + ':' : ''}${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
