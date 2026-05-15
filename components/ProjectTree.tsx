@@ -2,10 +2,15 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Project } from '../lib/objects/Project';
-import { projectService } from '../lib/services/ProjectService';
+import { IProjectService } from '../lib/services/IProjectService';
 import { ProjectItem } from './ProjectItem';
 
-export const ProjectTree: React.FC = () => {
+interface ProjectTreeProps {
+  projectService: IProjectService;
+  label?: string;
+}
+
+export const ProjectTree: React.FC<ProjectTreeProps> = ({ projectService, label }) => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -13,7 +18,7 @@ export const ProjectTree: React.FC = () => {
     const allProjects = await projectService.getAllProjects();
     setProjects(allProjects);
     setLoading(false);
-  }, []);
+  }, [projectService]);
 
   useEffect(() => {
     loadProjects();
@@ -27,23 +32,45 @@ export const ProjectTree: React.FC = () => {
       e.preventDefault();
       const newId = crypto.randomUUID();
       
-      const siblings = projects.filter(p => p.parentId === project.parentId && p.order > project.order);
-      for (const sibling of siblings) {
-        await projectService.updateOrder(sibling.id, sibling.order + 1);
-      }
-      
-      await projectService.createProject({
+      // Optimistic update
+      const newProject = new Project({
         id: newId,
         text: '',
+        color: null,
         parentId: project.parentId,
         order: project.order + 1
       });
-      await loadProjects();
-      
+
+      setProjects(prev => {
+        const updated = prev.map(p => 
+          p.parentId === project.parentId && p.order > project.order 
+            ? new Project({ ...p, order: p.order + 1 }) 
+            : p
+        );
+        return [...updated, newProject];
+      });
+
+      // Focus on the new project immediately
       setTimeout(() => {
         const el = document.getElementById(`project-input-${newId}`);
         if (el) el.focus();
-      }, 50);
+      }, 0);
+
+      // Async background persistence
+      (async () => {
+        const siblings = projects.filter(p => p.parentId === project.parentId && p.order > project.order);
+        for (const sibling of siblings) {
+          await projectService.updateOrder(sibling.id, sibling.order + 1);
+        }
+        
+        await projectService.createProject({
+          id: newId,
+          text: '',
+          parentId: project.parentId,
+          order: project.order + 1
+        });
+        await loadProjects();
+      })();
     } else if (e.key === 'Tab') {
       e.preventDefault();
       if (e.shiftKey) {
@@ -108,6 +135,7 @@ export const ProjectTree: React.FC = () => {
           onKeyDown={handleKeyDown} 
           onUpdate={loadProjects} 
           depth={depth}
+          projectService={projectService}
         />
         {renderTree(project.id, depth + 1)}
       </React.Fragment>
@@ -118,6 +146,11 @@ export const ProjectTree: React.FC = () => {
 
   return (
     <div className="flex flex-col py-4 max-w-4xl mx-auto w-full px-4">
+      {label && (
+        <div className="mb-4 px-2">
+          <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-[0.2em]">{label}</span>
+        </div>
+      )}
       {projects.length === 0 ? (
         <div className="flex flex-col items-center justify-center p-20 border-2 border-dashed border-neutral-200 dark:border-neutral-800 rounded-lg">
            <p className="text-neutral-400 font-mono text-sm mb-4">No projects found</p>

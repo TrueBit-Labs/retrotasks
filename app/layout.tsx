@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { AuthProvider } from "@/lib/services/AuthContext";
 
 const departureMono = localFont({
   src: "../public/fonts/departure-mono-1.5/DepartureMono-Regular.woff2",
@@ -22,7 +23,11 @@ export default function RootLayout({
       lang="en"
       className={`${departureMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col font-mono">{children}</body>
+      <body className="min-h-full flex flex-col font-mono">
+        <AuthProvider>
+          {children}
+        </AuthProvider>
+      </body>
     </html>
   );
 }

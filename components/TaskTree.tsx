@@ -3,15 +3,23 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Task } from '../lib/objects/Task';
 import { Project } from '../lib/objects/Project';
-import { taskService } from '../lib/services/TaskService';
+import { ITaskService } from '../lib/services/ITaskService';
+import { IProjectService } from '../lib/services/IProjectService';
 import { TaskItem } from './TaskItem';
-import { projectService } from '../lib/services/ProjectService';
 
 interface TaskTreeProps {
   filterPending?: boolean;
+  taskService: ITaskService;
+  projectService: IProjectService;
+  label?: string;
 }
 
-export const TaskTree: React.FC<TaskTreeProps> = ({ filterPending = false }) => {
+export const TaskTree: React.FC<TaskTreeProps> = ({ 
+  filterPending = false,
+  taskService,
+  projectService,
+  label
+}) => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projectColors, setProjectColors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -91,11 +99,11 @@ export const TaskTree: React.FC<TaskTreeProps> = ({ filterPending = false }) => 
     setProjectColors(colors);
     setTasks(allTasks);
     setLoading(false);
-  }, []);
+  }, [taskService, projectService]);
 
   useEffect(() => {
     loadTasks();
-    const interval = setInterval(loadTasks, 1000); // refresh for timers
+    const interval = setInterval(loadTasks, 2000); // refresh for timers, slowed down for cloud
     return () => clearInterval(interval);
   }, [loadTasks]);
 
@@ -132,25 +140,50 @@ export const TaskTree: React.FC<TaskTreeProps> = ({ filterPending = false }) => 
       e.preventDefault();
       const newId = crypto.randomUUID();
       
-      // Shift orders of subsequent tasks at the same level
-      const siblings = tasks.filter(t => t.parentId === task.parentId && t.order > task.order);
-      for (const sibling of siblings) {
-        await taskService.updateOrder(sibling.id, sibling.order + 1);
-      }
-      
-      await taskService.createTask({
+      // Optimistic update
+      const newTask = new Task({
         id: newId,
         text: '',
+        isCompleted: false,
         parentId: task.parentId,
+        projectId: task.projectId,
+        deadline: null,
+        timeSpent: 0,
+        timerState: 'idle',
+        lastStartedAt: null,
         order: task.order + 1
       });
-      await loadTasks();
-      
-      // Focus on the new task
+
+      setTasks(prev => {
+        const updated = prev.map(t => 
+          t.parentId === task.parentId && t.order > task.order 
+            ? new Task({ ...t, order: t.order + 1 }) 
+            : t
+        );
+        return [...updated, newTask];
+      });
+
+      // Focus on the new task immediately
       setTimeout(() => {
         const el = document.getElementById(`task-input-${newId}`);
         if (el) el.focus();
-      }, 50);
+      }, 0);
+
+      // Async background persistence
+      (async () => {
+        const siblings = tasks.filter(t => t.parentId === task.parentId && t.order > task.order);
+        for (const sibling of siblings) {
+          await taskService.updateOrder(sibling.id, sibling.order + 1);
+        }
+        
+        await taskService.createTask({
+          id: newId,
+          text: '',
+          parentId: task.parentId,
+          order: task.order + 1
+        });
+        await loadTasks();
+      })();
     } else if (e.key === 'Tab') {
       e.preventDefault();
       if (e.shiftKey) {
@@ -248,6 +281,7 @@ export const TaskTree: React.FC<TaskTreeProps> = ({ filterPending = false }) => 
           onUpdate={loadTasks} 
           depth={depth}
           projectColors={projectColors}
+          taskService={taskService}
         />
         {renderTree(task.id, depth + 1)}
       </React.Fragment>
@@ -258,6 +292,11 @@ export const TaskTree: React.FC<TaskTreeProps> = ({ filterPending = false }) => 
 
   return (
     <div className="flex flex-col py-4 max-w-4xl mx-auto w-full px-4">
+      {label && (
+        <div className="mb-4 px-2">
+          <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-[0.2em]">{label}</span>
+        </div>
+      )}
       {tasks.length === 0 ? (
         <div className="flex flex-col items-center justify-center p-20 border-2 border-dashed border-neutral-200 dark:border-neutral-800 rounded-lg">
            <p className="text-neutral-400 font-mono text-sm mb-4">No tasks found</p>

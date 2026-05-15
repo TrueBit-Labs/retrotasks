@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Play, Pause, CheckCircle2, Trash2 } from 'lucide-react';
 import { Task } from '../lib/objects/Task';
-import { taskService } from '../lib/services/TaskService';
+import { ITaskService } from '../lib/services/ITaskService';
 import * as chrono from 'chrono-node';
 
 interface TaskItemProps {
@@ -12,10 +12,12 @@ interface TaskItemProps {
   onUpdate: () => void;
   depth: number;
   projectColors?: Record<string, string>;
+  taskService: ITaskService;
 }
 
-export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, depth, projectColors = {} }) => {
+export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, depth, projectColors = {}, taskService }) => {
   const [text, setText] = useState(task.text);
+  const [isFocused, setIsFocused] = useState(false);
   const [detectedDate, setDetectedDate] = useState<{ date: Date, text: string, index: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -24,8 +26,10 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
   const projectColor = task.projectId ? projectColors[task.projectId] : null;
 
   useEffect(() => {
-    setText(task.text);
-  }, [task.text]);
+    if (!isFocused) {
+      setText(task.text);
+    }
+  }, [task.text, isFocused]);
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const newText = e.target.value;
@@ -47,8 +51,13 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
     } else {
       setDetectedDate(null);
     }
+  };
 
-    taskService.updateTaskText(task.id, newText).then(onUpdate);
+  const handleBlur = () => {
+    setIsFocused(false);
+    if (text !== task.text) {
+      taskService.updateTaskText(task.id, text).then(onUpdate);
+    }
   };
 
   const handleKeyDownLocal = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -113,6 +122,8 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
             value={text}
             onChange={handleChange}
             onKeyDown={handleKeyDownLocal}
+            onFocus={() => setIsFocused(true)}
+            onBlur={handleBlur}
             placeholder={isProjectMarker ? "" : "Type task... e.g. - to start"}
             className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${
               isProjectMarker 

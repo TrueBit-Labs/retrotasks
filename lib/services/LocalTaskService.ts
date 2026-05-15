@@ -1,7 +1,8 @@
 import { db, type TaskEntity } from './Database';
 import { Task } from '../objects/Task';
+import { ITaskService } from './ITaskService';
 
-export class TaskService {
+export class LocalTaskService implements ITaskService {
   async getAllTasks(): Promise<Task[]> {
     const entities = await db.tasks.orderBy('order').toArray();
     return entities.map(e => Task.fromJSON(e));
@@ -189,4 +190,4 @@ export class TaskService {
   }
 }
 
-export const taskService = new TaskService();
+export const localTaskService = new LocalTaskService();

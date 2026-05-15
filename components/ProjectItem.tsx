@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Trash2, Clock, ListTodo } from 'lucide-react';
 import { Project } from '../lib/objects/Project';
-import { projectService } from '../lib/services/ProjectService';
+import { IProjectService } from '../lib/services/IProjectService';
 
 interface ProjectItemProps {
   project: Project;
@@ -11,19 +11,23 @@ interface ProjectItemProps {
   onKeyDown: (e: React.KeyboardEvent, id: string) => void;
   onUpdate: () => void;
   depth: number;
+  projectService: IProjectService;
 }
 
-export const ProjectItem: React.FC<ProjectItemProps> = ({ project, projects, onKeyDown, onUpdate, depth }) => {
+export const ProjectItem: React.FC<ProjectItemProps> = ({ project, projects, onKeyDown, onUpdate, depth, projectService }) => {
   const [text, setText] = useState(project.text);
+  const [isFocused, setIsFocused] = useState(false);
   const [stats, setStats] = useState({ pendingCount: 0, totalTime: 0 });
   const [detectedColor, setDetectedColor] = useState<{ color: string, match: string } | null>(null);
   const [hasConflict, setHasConflict] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    setText(project.text);
+    if (!isFocused) {
+      setText(project.text);
+    }
     projectService.getProjectStats(project.id).then(setStats);
-  }, [project.text, project.id]);
+  }, [project.text, project.id, projectService, isFocused]);
 
   const effectiveColor = React.useMemo(() => {
     let curr: Project | undefined = project;
@@ -61,8 +65,13 @@ export const ProjectItem: React.FC<ProjectItemProps> = ({ project, projects, onK
     // Check for color
     const { color, match } = projectService.parseText(newText);
     setDetectedColor(color && match ? { color, match } : null);
+  };
 
-    projectService.updateProjectText(project.id, newText).then(onUpdate);
+  const handleBlur = () => {
+    setIsFocused(false);
+    if (text !== project.text) {
+      projectService.updateProjectText(project.id, text).then(onUpdate);
+    }
   };
 
   const handleKeyDownLocal = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -101,6 +110,8 @@ export const ProjectItem: React.FC<ProjectItemProps> = ({ project, projects, onK
             value={text}
             onChange={handleChange}
             onKeyDown={handleKeyDownLocal}
+            onFocus={() => setIsFocused(true)}
+            onBlur={handleBlur}
             placeholder="Type project... e.g. - My App #blue"
             className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${hasConflict ? 'text-red-500 font-bold' : 'text-neutral-800 dark:text-neutral-200'}`}
             rows={1}
