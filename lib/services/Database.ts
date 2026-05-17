@@ -47,7 +47,7 @@ export interface TaskFilters {
   status: 'all' | 'pending' | 'completed';
   projectIds: string[];
   dateType: 'any' | 'relative' | 'exact';
-  relativeDate?: 'overdue' | 'today' | 'tomorrow' | 'next7days';
+  relativeDates: ('overdue' | 'today' | 'tomorrow' | 'next7days')[];
   exactDateStart?: string;
   exactDateEnd?: string;
 }

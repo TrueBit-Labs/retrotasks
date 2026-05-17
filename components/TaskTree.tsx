@@ -140,25 +140,27 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
           now.setHours(0, 0, 0, 0);
 
           if (customFilters.dateType === 'relative') {
+            if (customFilters.relativeDates.length === 0) return true;
+
             const tomorrow = new Date(now);
             tomorrow.setDate(now.getDate() + 1);
             const next7 = new Date(now);
             next7.setDate(now.getDate() + 7);
 
-            switch (customFilters.relativeDate) {
-              case 'today':
-                if (deadline.getTime() !== now.getTime()) return false;
-                break;
-              case 'tomorrow':
-                if (deadline.getTime() !== tomorrow.getTime()) return false;
-                break;
-              case 'overdue':
-                if (deadline.getTime() >= now.getTime() || t.isCompleted) return false;
-                break;
-              case 'next7days':
-                if (deadline.getTime() < now.getTime() || deadline.getTime() > next7.getTime()) return false;
-                break;
-            }
+            return customFilters.relativeDates.some(rd => {
+              switch (rd) {
+                case 'today':
+                  return deadline.getTime() === now.getTime();
+                case 'tomorrow':
+                  return deadline.getTime() === tomorrow.getTime();
+                case 'overdue':
+                  return deadline.getTime() < now.getTime() && !t.isCompleted;
+                case 'next7days':
+                  return deadline.getTime() >= now.getTime() && deadline.getTime() <= next7.getTime();
+                default:
+                  return false;
+              }
+            });
           } else if (customFilters.dateType === 'exact') {
             if (customFilters.exactDateStart) {
                const start = new Date(customFilters.exactDateStart);

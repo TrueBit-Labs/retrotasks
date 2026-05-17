@@ -24,7 +24,8 @@ export class LocalCustomViewService {
     return {
       status: 'all',
       projectIds: [],
-      dateType: 'any'
+      dateType: 'any',
+      relativeDates: []
     };
   }
 }

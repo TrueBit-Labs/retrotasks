@@ -158,16 +158,30 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
         </select>
         
         {filters.dateType === 'relative' && (
-          <select 
-            value={filters.relativeDate}
-            onChange={(e) => updateFilter({ relativeDate: e.target.value as any })}
-            className="bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] outline-none"
-          >
-            <option value="today">Today</option>
-            <option value="tomorrow">Tomorrow</option>
-            <option value="next7days">Next 7 Days</option>
-            <option value="overdue">Overdue</option>
-          </select>
+          <div className="relative group">
+            <button className="bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] flex items-center gap-2 min-w-[100px]">
+              {filters.relativeDates.length === 0 ? 'Select Dates' : `${filters.relativeDates.length} Selected`}
+              <ChevronDown size={10} />
+            </button>
+            <div className="absolute top-full left-0 mt-1 w-40 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md shadow-xl z-[60] hidden group-hover:block p-2">
+              {['today', 'tomorrow', 'next7days', 'overdue'].map(rd => (
+                <label key={rd} className="flex items-center gap-2 px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded cursor-pointer">
+                  <input 
+                    type="checkbox" 
+                    checked={filters.relativeDates.includes(rd as any)}
+                    onChange={() => {
+                      const newRDs = filters.relativeDates.includes(rd as any)
+                        ? filters.relativeDates.filter(r => r !== rd)
+                        : [...filters.relativeDates, rd as any];
+                      updateFilter({ relativeDates: newRDs });
+                    }}
+                    className="rounded border-neutral-300"
+                  />
+                  <span className="text-[11px] capitalize">{rd === 'next7days' ? 'Next 7 Days' : rd}</span>
+                </label>
+              ))}
+            </div>
+          </div>
         )}
 
         {filters.dateType === 'exact' && (

@@ -196,9 +196,43 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
 
         {!isProjectMarker && task.deadline && (
           <div className="flex items-center pt-0.5 whitespace-nowrap">
-            <div className="text-[10px] bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded text-neutral-500 border border-neutral-200 dark:border-neutral-700">
-              {task.deadline.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-            </div>
+            {(() => {
+              const deadline = new Date(task.deadline);
+              deadline.setHours(0, 0, 0, 0);
+              const now = new Date();
+              now.setHours(0, 0, 0, 0);
+              
+              const diffTime = deadline.getTime() - now.getTime();
+              const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+              
+              let label = task.deadline.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+              let colorClass = 'text-neutral-500 bg-neutral-100 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700';
+
+              if (diffDays < 0) {
+                // Overdue
+                colorClass = 'text-red-600 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800';
+                if (diffDays === -1) label = 'due yesterday';
+                else if (diffDays >= -7) label = `due ${Math.abs(diffDays)} days ago`;
+              } else if (diffDays === 0) {
+                // Today
+                colorClass = 'text-amber-600 bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800';
+                label = 'due today';
+              } else if (diffDays === 1) {
+                // Tomorrow
+                colorClass = 'text-green-600 bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800';
+                label = 'due tomorrow';
+              } else if (diffDays <= 7) {
+                // Within next week
+                colorClass = 'text-blue-600 bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800';
+                label = `due after ${diffDays} days`;
+              }
+
+              return (
+                <div className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${colorClass}`}>
+                  {label}
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>
