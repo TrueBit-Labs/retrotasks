@@ -31,7 +31,7 @@ class SyncService {
   subscribe(listener: (status: SyncStatus) => void) {
     this.statusListeners.add(listener);
     listener(this.currentStatus);
-    return () => this.statusListeners.delete(listener);
+    return () => { this.statusListeners.delete(listener); };
   }
 
   private setStatus(status: SyncStatus) {

@@ -5,6 +5,7 @@ export interface TaskEntity {
   userId: string;
   text: string;
   isCompleted: boolean;
+  completedAt: number | null;
   parentId: string | null;
   projectId: string | null;
   deadline: string | null;
@@ -67,8 +68,8 @@ export class AppDatabase extends Dexie {
 
   constructor() {
     super('TasksDatabase');
-    this.version(6).stores({
-      tasks: 'id, userId, parentId, projectId, isCompleted, order, timerState, lastUpdatedAt, lastSyncedAt, isDeleted',
+    this.version(7).stores({
+      tasks: 'id, userId, parentId, projectId, isCompleted, completedAt, order, timerState, lastUpdatedAt, lastSyncedAt, isDeleted',
       projects: 'id, userId, parentId, order, lastUpdatedAt, lastSyncedAt, isDeleted',
       timeLogs: 'id, userId, taskId, projectId, date, lastUpdatedAt, lastSyncedAt, isDeleted',
       customViews: 'id, name, updatedAt'

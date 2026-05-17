@@ -247,6 +247,7 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
         id: newId,
         text: '',
         isCompleted: false,
+        completedAt: null,
         parentId: task.parentId,
         projectId: task.projectId,
         deadline: null,

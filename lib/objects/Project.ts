@@ -19,7 +19,7 @@ export class Project {
     this.order = data.order;
   }
 
-  static fromJSON(json: any): Project {
+  static fromJSON(json: Record<string, any>): Project {
     return new Project({
       id: json.id,
       text: json.text,

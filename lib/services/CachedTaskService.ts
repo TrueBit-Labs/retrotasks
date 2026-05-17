@@ -24,6 +24,7 @@ export class CachedTaskService implements ITaskService {
       userId: this.userId,
       text: data.text,
       isCompleted,
+      completedAt: isCompleted ? Date.now() : null,
       parentId: data.parentId,
       projectId: null,
       deadline: null,
@@ -40,6 +41,10 @@ export class CachedTaskService implements ITaskService {
   }
 
   async updateTask(id: string, updates: Partial<TaskEntity>): Promise<void> {
+    const oldTask = await db.tasks.get(id);
+    if (oldTask && 'isCompleted' in updates && updates.isCompleted !== oldTask.isCompleted) {
+      updates.completedAt = updates.isCompleted ? Date.now() : null;
+    }
     await db.tasks.update(id, { ...updates, lastUpdatedAt: Date.now() });
     if ('text' in updates || 'parentId' in updates || 'order' in updates) {
       await this.recalculateProjects();
@@ -48,9 +53,15 @@ export class CachedTaskService implements ITaskService {
 
   async updateTaskText(id: string, text: string): Promise<void> {
     const { isCompleted } = this.parseText(text);
+    const oldTask = await db.tasks.get(id);
+    let completedAt = oldTask?.completedAt || null;
+    if (oldTask && isCompleted !== oldTask.isCompleted) {
+      completedAt = isCompleted ? Date.now() : null;
+    }
     await db.tasks.update(id, {
       text,
       isCompleted,
+      completedAt,
       lastUpdatedAt: Date.now()
     });
     await this.recalculateProjects();
@@ -194,6 +205,7 @@ export class CachedTaskService implements ITaskService {
     const newText = await this.ensureCompletedPrefix(id);
     await db.tasks.update(id, { 
       isCompleted: true,
+      completedAt: Date.now(),
       text: newText,
       lastUpdatedAt: Date.now()
     });

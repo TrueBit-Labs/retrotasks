@@ -10,7 +10,7 @@ import { localTaskService } from '@/lib/services/CachedTaskService';
 import { localProjectService } from '@/lib/services/CachedProjectService';
 import { CloudTaskService } from '@/lib/services/CloudTaskService';
 import { CloudProjectService } from '@/lib/services/CloudProjectService';
-import { TaskFilters } from '@/lib/services/Database';
+import { TaskFilters, CustomViewEntity } from '@/lib/services/Database';
 import { Project } from '@/lib/objects/Project';
 
 function HomeContent() {
@@ -37,7 +37,7 @@ function HomeContent() {
     services.projectService.getAllProjects().then(setAllProjects);
   }, [services]);
 
-  const handleSaved = (newView: any) => {
+  const handleSaved = (newView: CustomViewEntity) => {
     // If it was a new view, redirect to its ID
     if (isNew) {
       router.push(`/?view=custom&viewId=${newView.id}`);
@@ -47,7 +47,7 @@ function HomeContent() {
   return (
     <main className="flex-1 overflow-auto bg-background text-foreground">
       <Suspense fallback={null}>
-        <Navigation view={view as any} />
+        <Navigation view={view} />
       </Suspense>
 
       {view === 'custom' && (

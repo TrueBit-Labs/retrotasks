@@ -28,8 +28,8 @@ import { localCustomViewService } from '@/lib/services/LocalCustomViewService';
 import { CustomViewEntity } from '@/lib/services/Database';
 
 interface NavigationProps {
-  view?: 'all' | 'pending';
-  setView?: (view: 'all' | 'pending') => void;
+  view?: string;
+  setView?: (view: string) => void;
 }
 
 export function Navigation({ view: propsView }: NavigationProps) {
