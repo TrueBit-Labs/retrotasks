@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import { Navigation } from '@/components/Navigation';
 import { User, Shield, Key, Database, LogOut } from 'lucide-react';
 import { useAuth } from '@/lib/services/AuthContext';
@@ -10,7 +10,9 @@ export default function CloudSyncPage() {
 
   return (
     <main className="flex-1 min-h-screen bg-white dark:bg-black font-mono">
-      <Navigation />
+      <Suspense fallback={null}>
+        <Navigation />
+      </Suspense>
 
       <div className="max-w-3xl mx-auto py-12 px-6">
         <div className="space-y-12">

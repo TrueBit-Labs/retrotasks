@@ -2,9 +2,18 @@ import { db, type TaskEntity } from './Database';
 import { Task } from '../objects/Task';
 import { ITaskService } from './ITaskService';
 
-export class LocalTaskService implements ITaskService {
+export class CachedTaskService implements ITaskService {
+  private userId: string;
+
+  constructor(userId: string) {
+    this.userId = userId;
+  }
+
   async getAllTasks(): Promise<Task[]> {
-    const entities = await db.tasks.orderBy('order').toArray();
+    const entities = await db.tasks
+      .where('userId').equals(this.userId)
+      .and(t => !t.isDeleted)
+      .sortBy('order');
     return entities.map(e => Task.fromJSON(e));
   }
 
@@ -12,6 +21,7 @@ export class LocalTaskService implements ITaskService {
     const { isCompleted } = this.parseText(data.text);
     const task: TaskEntity = {
       id: data.id,
+      userId: this.userId,
       text: data.text,
       isCompleted,
       parentId: data.parentId,
@@ -20,14 +30,17 @@ export class LocalTaskService implements ITaskService {
       timeSpent: 0,
       timerState: 'idle',
       lastStartedAt: null,
-      order: data.order
+      order: data.order,
+      lastUpdatedAt: Date.now(),
+      lastSyncedAt: 0,
+      isDeleted: false
     };
     await db.tasks.add(task);
     await this.recalculateProjects();
   }
 
   async updateTask(id: string, updates: Partial<TaskEntity>): Promise<void> {
-    await db.tasks.update(id, updates);
+    await db.tasks.update(id, { ...updates, lastUpdatedAt: Date.now() });
     if ('text' in updates || 'parentId' in updates || 'order' in updates) {
       await this.recalculateProjects();
     }
@@ -37,7 +50,8 @@ export class LocalTaskService implements ITaskService {
     const { isCompleted } = this.parseText(text);
     await db.tasks.update(id, {
       text,
-      isCompleted
+      isCompleted,
+      lastUpdatedAt: Date.now()
     });
     await this.recalculateProjects();
   }
@@ -47,7 +61,8 @@ export class LocalTaskService implements ITaskService {
     for (const sub of subtasks) {
       await this.deleteTask(sub.id);
     }
-    await db.tasks.delete(id);
+    // Soft delete
+    await db.tasks.update(id, { isDeleted: true, lastUpdatedAt: Date.now() });
     await this.recalculateProjects();
   }
 
@@ -64,7 +79,7 @@ export class LocalTaskService implements ITaskService {
   }
 
   async recalculateProjects(): Promise<void> {
-    const allEntities = await db.tasks.toArray();
+    const allEntities = await db.tasks.where('userId').equals(this.userId).and(t => !t.isDeleted).toArray();
     const tree: Record<string, TaskEntity[]> = {};
     
     allEntities.forEach(e => {
@@ -79,10 +94,10 @@ export class LocalTaskService implements ITaskService {
 
     const traverse = (parentId: string | null, inheritedProjectSlugs: string[]) => {
       const siblings = tree[parentId || 'root'] || [];
-      let activeSlugs = [...inheritedProjectSlugs];
 
       siblings.forEach(task => {
         let assignedProjectId: string | null = null;
+        let activeSlugs = [...inheritedProjectSlugs];
 
         if (task.text.startsWith('project::')) {
           const idMatch = task.text.match(/project::([^\s]+)/);
@@ -96,11 +111,6 @@ export class LocalTaskService implements ITaskService {
           const subProj = idMatch ? idMatch[1] : null;
           if (subProj && activeSlugs.length > 0) {
             activeSlugs.push(subProj);
-          }
-          assignedProjectId = activeSlugs.length > 0 ? activeSlugs.join('-') : null;
-        } else if (task.text.startsWith('project-end::')) {
-          if (activeSlugs.length > 0) {
-            activeSlugs.pop();
           }
           assignedProjectId = activeSlugs.length > 0 ? activeSlugs.join('-') : null;
         } else {
@@ -120,7 +130,7 @@ export class LocalTaskService implements ITaskService {
     if (updates.length > 0) {
       await db.transaction('rw', db.tasks, async () => {
         for (const update of updates) {
-          await db.tasks.update(update.id, { projectId: update.projectId });
+          await db.tasks.update(update.id, { projectId: update.projectId, lastUpdatedAt: Date.now() });
         }
       });
     }
@@ -128,7 +138,10 @@ export class LocalTaskService implements ITaskService {
 
   async startTimer(id: string): Promise<void> {
     // Pause others
-    const runningTasks = await db.tasks.where('timerState').equals('running').toArray();
+    const runningTasks = await db.tasks
+      .where({ userId: this.userId, timerState: 'running' })
+      .toArray();
+      
     for (const rt of runningTasks) {
       if (rt.id !== id) {
         await this.pauseTimer(rt.id);
@@ -139,7 +152,8 @@ export class LocalTaskService implements ITaskService {
     if (task && task.timerState !== 'running') {
       await db.tasks.update(id, {
         timerState: 'running',
-        lastStartedAt: Date.now()
+        lastStartedAt: Date.now(),
+        lastUpdatedAt: Date.now()
       });
     }
   }
@@ -149,10 +163,28 @@ export class LocalTaskService implements ITaskService {
     if (task && task.timerState === 'running' && task.lastStartedAt) {
       const now = Date.now();
       const elapsed = Math.floor((now - task.lastStartedAt) / 1000);
+      
+      if (elapsed > 0) {
+        await db.timeLogs.add({
+          id: crypto.randomUUID(),
+          userId: this.userId,
+          taskId: task.id,
+          projectId: task.projectId,
+          startTime: task.lastStartedAt,
+          endTime: now,
+          duration: elapsed,
+          date: new Date(task.lastStartedAt).toISOString().split('T')[0],
+          lastUpdatedAt: now,
+          lastSyncedAt: 0,
+          isDeleted: false
+        });
+      }
+
       await db.tasks.update(id, {
         timerState: 'idle',
         timeSpent: (task.timeSpent || 0) + elapsed,
-        lastStartedAt: null
+        lastStartedAt: null,
+        lastUpdatedAt: Date.now()
       });
     }
   }
@@ -162,7 +194,8 @@ export class LocalTaskService implements ITaskService {
     const newText = await this.ensureCompletedPrefix(id);
     await db.tasks.update(id, { 
       isCompleted: true,
-      text: newText
+      text: newText,
+      lastUpdatedAt: Date.now()
     });
     await this.recalculateProjects();
   }
@@ -180,14 +213,14 @@ export class LocalTaskService implements ITaskService {
   }
   
   async updateOrder(id: string, newOrder: number): Promise<void> {
-    await db.tasks.update(id, { order: newOrder });
+    await db.tasks.update(id, { order: newOrder, lastUpdatedAt: Date.now() });
     await this.recalculateProjects();
   }
 
   async moveTask(id: string, newParentId: string | null, newOrder: number): Promise<void> {
-    await db.tasks.update(id, { parentId: newParentId, order: newOrder });
+    await db.tasks.update(id, { parentId: newParentId, order: newOrder, lastUpdatedAt: Date.now() });
     await this.recalculateProjects();
   }
 }
 
-export const localTaskService = new LocalTaskService();
+export const localTaskService = new CachedTaskService('local');

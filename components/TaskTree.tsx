@@ -136,11 +136,52 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
     const task = tasks.find(t => t.id === id);
     if (!task) return;
 
+    const target = e.target as HTMLTextAreaElement;
+
     if (e.key === 'Enter') {
       e.preventDefault();
+
+      // Smart Outdent: If task is empty and has a parent, outdent instead of creating new
+      if (target.value === '' && task.parentId) {
+        const parent = tasks.find(t => t.id === task.parentId);
+        const newParentId = parent?.parentId || null;
+        const newOrder = (parent?.order || 0) + 1;
+
+        // Optimistic State
+        setTasks(prev => {
+          const shifted = prev.map(t => 
+            t.parentId === newParentId && t.order >= newOrder
+              ? new Task({ ...t, order: t.order + 1 })
+              : t
+          );
+          return shifted.map(t => 
+            t.id === task.id 
+              ? new Task({ ...t, parentId: newParentId, order: newOrder }) 
+              : t
+          );
+        });
+
+        // Focus restoration
+        setTimeout(() => {
+          const el = document.getElementById(`task-input-${task.id}`);
+          if (el) el.focus();
+        }, 0);
+
+        // Background persistence
+        (async () => {
+          const newSiblings = tasks.filter(t => t.parentId === newParentId && t.order >= newOrder);
+          for (const s of newSiblings) {
+            await taskService.updateOrder(s.id, s.order + 1);
+          }
+          await taskService.moveTask(task.id, newParentId, newOrder);
+          await loadTasks();
+        })();
+        return;
+      }
+
       const newId = crypto.randomUUID();
       
-      // Optimistic update
+      // Optimistic update for creation
       const newTask = new Task({
         id: newId,
         text: '',
@@ -193,14 +234,35 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
           const newParentId = parent?.parentId || null;
           const newOrder = (parent?.order || 0) + 1;
           
-          // Shift others at the new level
-          const newSiblings = tasks.filter(t => t.parentId === newParentId && t.order >= newOrder);
-          for (const s of newSiblings) {
-            await taskService.updateOrder(s.id, s.order + 1);
-          }
-          
-          await taskService.moveTask(task.id, newParentId, newOrder);
-          loadTasks();
+          // Optimistic State
+          setTasks(prev => {
+            const shifted = prev.map(t => 
+              t.parentId === newParentId && t.order >= newOrder
+                ? new Task({ ...t, order: t.order + 1 })
+                : t
+            );
+            return shifted.map(t => 
+              t.id === task.id 
+                ? new Task({ ...t, parentId: newParentId, order: newOrder }) 
+                : t
+            );
+          });
+
+          // Focus restoration
+          setTimeout(() => {
+            const el = document.getElementById(`task-input-${task.id}`);
+            if (el) el.focus();
+          }, 0);
+
+          // Background persistence
+          (async () => {
+            const newSiblings = tasks.filter(t => t.parentId === newParentId && t.order >= newOrder);
+            for (const s of newSiblings) {
+              await taskService.updateOrder(s.id, s.order + 1);
+            }
+            await taskService.moveTask(task.id, newParentId, newOrder);
+            await loadTasks();
+          })();
         }
       } else {
         // Indent: Move to child of previous sibling
@@ -210,50 +272,92 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
           const children = tasks.filter(t => t.parentId === prevSibling.id);
           const newOrder = children.length > 0 ? Math.max(...children.map(c => c.order)) + 1 : 0;
           
-          await taskService.moveTask(task.id, prevSibling.id, newOrder);
-          loadTasks();
+          // Optimistic State
+          setTasks(prev => prev.map(t => 
+            t.id === task.id 
+              ? new Task({ ...t, parentId: prevSibling.id, order: newOrder }) 
+              : t
+          ));
+
+          // Focus restoration
+          setTimeout(() => {
+            const el = document.getElementById(`task-input-${task.id}`);
+            if (el) el.focus();
+          }, 0);
+
+          // Background persistence
+          (async () => {
+            await taskService.moveTask(task.id, prevSibling.id, newOrder);
+            await loadTasks();
+          })();
         }
       }
     } else if (e.key === 'Backspace') {
-      const target = e.target as HTMLTextAreaElement;
-      
-      // If at start of line and it's a sub-task, outdent it
-      if (target.selectionStart === 0 && target.selectionEnd === 0 && task.parentId) {
+      // If at start of line and it's a sub-task, OR if task is empty and it's a sub-task: Outdent
+      if (((target.selectionStart === 0 && target.selectionEnd === 0) || target.value === '') && task.parentId) {
         e.preventDefault();
         const parent = tasks.find(t => t.id === task.parentId);
         const newParentId = parent?.parentId || null;
         const newOrder = (parent?.order || 0) + 1;
         
-        const newSiblings = tasks.filter(t => t.parentId === newParentId && t.order >= newOrder);
-        for (const s of newSiblings) {
-          await taskService.updateOrder(s.id, s.order + 1);
-        }
-        
-        await taskService.moveTask(task.id, newParentId, newOrder);
-        loadTasks();
+        // Optimistic State
+        setTasks(prev => {
+          const shifted = prev.map(t => 
+            t.parentId === newParentId && t.order >= newOrder
+              ? new Task({ ...t, order: t.order + 1 })
+              : t
+          );
+          return shifted.map(t => 
+            t.id === task.id 
+              ? new Task({ ...t, parentId: newParentId, order: newOrder }) 
+              : t
+          );
+        });
+
+        // Focus restoration
+        setTimeout(() => {
+          const el = document.getElementById(`task-input-${task.id}`);
+          if (el) el.focus();
+        }, 0);
+
+        // Background persistence
+        (async () => {
+          const newSiblings = tasks.filter(t => t.parentId === newParentId && t.order >= newOrder);
+          for (const s of newSiblings) {
+            await taskService.updateOrder(s.id, s.order + 1);
+          }
+          await taskService.moveTask(task.id, newParentId, newOrder);
+          await loadTasks();
+        })();
         return;
       }
 
-      if (target.value === '') {
+      // If input is empty and it's a root task: Delete
+      if (target.value === '' && !task.parentId) {
         e.preventDefault();
         
-        // Find task visually above
+        // Find task visually above for focus
         const flatTasks = getFlattenedTasks();
         const currentIndex = flatTasks.findIndex(t => t.id === id);
         const prevTask = currentIndex > 0 ? flatTasks[currentIndex - 1] : null;
 
-        await taskService.deleteTask(id);
-        await loadTasks();
+        // Optimistic State: Remove task
+        setTasks(prev => prev.filter(t => t.id !== id));
+
+        // Background persistence
+        (async () => {
+          await taskService.deleteTask(id);
+          await loadTasks();
+        })();
 
         if (prevTask) {
           setTimeout(() => {
             const el = document.getElementById(`task-input-${prevTask.id}`) as HTMLTextAreaElement;
             if (el) {
               el.focus();
-              // Move cursor to the end
               el.setSelectionRange(el.value.length, el.value.length);
             }
-          }, 50);
+          }, 0);
         }
       }
     }

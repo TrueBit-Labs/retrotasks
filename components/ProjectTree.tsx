@@ -28,11 +28,52 @@ export const ProjectTree: React.FC<ProjectTreeProps> = ({ projectService, label 
     const project = projects.find(p => p.id === id);
     if (!project) return;
 
+    const target = e.target as HTMLTextAreaElement;
+
     if (e.key === 'Enter') {
       e.preventDefault();
+
+      // Smart Outdent: If project is empty and has a parent, outdent instead of creating new
+      if (target.value === '' && project.parentId) {
+        const parent = projects.find(p => p.id === project.parentId);
+        const newParentId = parent?.parentId || null;
+        const newOrder = (parent?.order || 0) + 1;
+
+        // Optimistic State
+        setProjects(prev => {
+          const shifted = prev.map(p => 
+            p.parentId === newParentId && p.order >= newOrder
+              ? new Project({ ...p, order: p.order + 1 })
+              : p
+          );
+          return shifted.map(p => 
+            p.id === project.id 
+              ? new Project({ ...p, parentId: newParentId, order: newOrder }) 
+              : p
+          );
+        });
+
+        // Focus restoration
+        setTimeout(() => {
+          const el = document.getElementById(`project-input-${project.id}`);
+          if (el) el.focus();
+        }, 0);
+
+        // Background persistence
+        (async () => {
+          const newSiblings = projects.filter(p => p.parentId === newParentId && p.order >= newOrder);
+          for (const s of newSiblings) {
+            await projectService.updateOrder(s.id, s.order + 1);
+          }
+          await projectService.moveProject(project.id, newParentId, newOrder);
+          await loadProjects();
+        })();
+        return;
+      }
+
       const newId = crypto.randomUUID();
       
-      // Optimistic update
+      // Optimistic update for creation
       const newProject = new Project({
         id: newId,
         text: '',
@@ -74,52 +115,122 @@ export const ProjectTree: React.FC<ProjectTreeProps> = ({ projectService, label 
     } else if (e.key === 'Tab') {
       e.preventDefault();
       if (e.shiftKey) {
+        // Outdent
         if (project.parentId) {
           const parent = projects.find(p => p.id === project.parentId);
           const newParentId = parent?.parentId || null;
           const newOrder = (parent?.order || 0) + 1;
           
-          const newSiblings = projects.filter(p => p.parentId === newParentId && p.order >= newOrder);
-          for (const s of newSiblings) {
-            await projectService.updateOrder(s.id, s.order + 1);
-          }
-          
-          await projectService.moveProject(project.id, newParentId, newOrder);
-          loadProjects();
+          // Optimistic State
+          setProjects(prev => {
+            const shifted = prev.map(p => 
+              p.parentId === newParentId && p.order >= newOrder
+                ? new Project({ ...p, order: p.order + 1 })
+                : p
+            );
+            return shifted.map(p => 
+              p.id === project.id 
+                ? new Project({ ...p, parentId: newParentId, order: newOrder }) 
+                : p
+            );
+          });
+
+          // Focus restoration
+          setTimeout(() => {
+            const el = document.getElementById(`project-input-${project.id}`);
+            if (el) el.focus();
+          }, 0);
+
+          // Background persistence
+          (async () => {
+            const newSiblings = projects.filter(p => p.parentId === newParentId && p.order >= newOrder);
+            for (const s of newSiblings) {
+              await projectService.updateOrder(s.id, s.order + 1);
+            }
+            await projectService.moveProject(project.id, newParentId, newOrder);
+            await loadProjects();
+          })();
         }
       } else {
+        // Indent
         const siblings = projects.filter(p => p.parentId === project.parentId && p.order < project.order);
         if (siblings.length > 0) {
           const prevSibling = siblings.sort((a, b) => b.order - a.order)[0];
           const children = projects.filter(p => p.parentId === prevSibling.id);
           const newOrder = children.length > 0 ? Math.max(...children.map(c => c.order)) + 1 : 0;
           
-          await projectService.moveProject(project.id, prevSibling.id, newOrder);
-          loadProjects();
+          // Optimistic State
+          setProjects(prev => prev.map(p => 
+            p.id === project.id 
+              ? new Project({ ...p, parentId: prevSibling.id, order: newOrder }) 
+              : p
+          ));
+
+          // Focus restoration
+          setTimeout(() => {
+            const el = document.getElementById(`project-input-${project.id}`);
+            if (el) el.focus();
+          }, 0);
+
+          // Background persistence
+          (async () => {
+            await projectService.moveProject(project.id, prevSibling.id, newOrder);
+            await loadProjects();
+          })();
         }
       }
     } else if (e.key === 'Backspace') {
-      const target = e.target as HTMLTextAreaElement;
-      if (target.selectionStart === 0 && target.selectionEnd === 0 && project.parentId) {
+      // Outdent if at start or empty and has parent
+      if (((target.selectionStart === 0 && target.selectionEnd === 0) || target.value === '') && project.parentId) {
         e.preventDefault();
         const parent = projects.find(p => p.id === project.parentId);
         const newParentId = parent?.parentId || null;
         const newOrder = (parent?.order || 0) + 1;
         
-        const newSiblings = projects.filter(p => p.parentId === newParentId && p.order >= newOrder);
-        for (const s of newSiblings) {
-          await projectService.updateOrder(s.id, s.order + 1);
-        }
-        
-        await projectService.moveProject(project.id, newParentId, newOrder);
-        loadProjects();
+        // Optimistic State
+        setProjects(prev => {
+          const shifted = prev.map(p => 
+            p.parentId === newParentId && p.order >= newOrder
+              ? new Project({ ...p, order: p.order + 1 })
+              : p
+          );
+          return shifted.map(p => 
+            p.id === project.id 
+              ? new Project({ ...p, parentId: newParentId, order: newOrder }) 
+              : p
+          );
+        });
+
+        // Focus restoration
+        setTimeout(() => {
+          const el = document.getElementById(`project-input-${project.id}`);
+          if (el) el.focus();
+        }, 0);
+
+        // Background persistence
+        (async () => {
+          const newSiblings = projects.filter(p => p.parentId === newParentId && p.order >= newOrder);
+          for (const s of newSiblings) {
+            await projectService.updateOrder(s.id, s.order + 1);
+          }
+          await projectService.moveProject(project.id, newParentId, newOrder);
+          await loadProjects();
+        })();
         return;
       }
 
-      if (target.value === '') {
+      // Delete if empty and root
+      if (target.value === '' && !project.parentId) {
         e.preventDefault();
-        await projectService.deleteProject(project.id);
-        loadProjects();
+        
+        // Optimistic State: Remove project
+        setProjects(prev => prev.filter(p => p.id !== id));
+
+        // Background persistence
+        (async () => {
+          await projectService.deleteProject(id);
+          await loadProjects();
+        })();
       }
     }
   };

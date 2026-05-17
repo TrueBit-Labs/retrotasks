@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Play, Pause, CheckCircle2, Trash2 } from 'lucide-react';
 import { Task } from '../lib/objects/Task';
 import { ITaskService } from '../lib/services/ITaskService';
+import { syncService } from '@/lib/services/SyncService';
 import * as chrono from 'chrono-node';
 
 interface TaskItemProps {
@@ -21,7 +22,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
   const [detectedDate, setDetectedDate] = useState<{ date: Date, text: string, index: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const isProjectMarker = task.text.startsWith('project::') || task.text.startsWith('sub-project::') || task.text.startsWith('project-end::');
+  const isProjectMarker = task.text.startsWith('project::') || task.text.startsWith('sub-project::');
   
   const projectColor = task.projectId ? projectColors[task.projectId] : null;
 
@@ -36,7 +37,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
     setText(newText);
     
     // Check for date if not a project marker
-    if (!newText.startsWith('project::') && !newText.startsWith('sub-project::') && !newText.startsWith('project-end::')) {
+    if (!newText.startsWith('project::') && !newText.startsWith('sub-project::')) {
       const results = chrono.parse(newText);
       if (results.length > 0) {
         const res = results[0];
@@ -51,13 +52,20 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
     } else {
       setDetectedDate(null);
     }
+
+    // Instant save to Dexie
+    taskService.updateTaskText(task.id, newText);
+  };
+
+  const handleFocus = () => {
+    setIsFocused(true);
+    syncService.setFocusedItem(task.id);
   };
 
   const handleBlur = () => {
     setIsFocused(false);
-    if (text !== task.text) {
-      taskService.updateTaskText(task.id, text).then(onUpdate);
-    }
+    syncService.setFocusedItem(null);
+    onUpdate(); // Final sync with parent
   };
 
   const handleKeyDownLocal = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -122,7 +130,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
             value={text}
             onChange={handleChange}
             onKeyDown={handleKeyDownLocal}
-            onFocus={() => setIsFocused(true)}
+            onFocus={handleFocus}
             onBlur={handleBlur}
             placeholder={isProjectMarker ? "" : "Type task... e.g. - to start"}
             className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${

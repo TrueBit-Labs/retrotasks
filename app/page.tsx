@@ -1,16 +1,18 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useMemo, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { TaskTree } from '@/components/TaskTree';
 import { Navigation } from '@/components/Navigation';
 import { useAuth } from '@/lib/services/AuthContext';
-import { localTaskService } from '@/lib/services/LocalTaskService';
-import { localProjectService } from '@/lib/services/LocalProjectService';
+import { localTaskService } from '@/lib/services/CachedTaskService';
+import { localProjectService } from '@/lib/services/CachedProjectService';
 import { CloudTaskService } from '@/lib/services/CloudTaskService';
 import { CloudProjectService } from '@/lib/services/CloudProjectService';
 
-export default function Home() {
-  const [view, setView] = useState<'all' | 'pending'>('all');
+function HomeContent() {
+  const searchParams = useSearchParams();
+  const view = (searchParams.get('view') as 'all' | 'pending') || 'all';
   const { user } = useAuth();
 
   const cloudServices = useMemo(() => {
@@ -23,7 +25,9 @@ export default function Home() {
 
   return (
     <main className="flex-1 overflow-auto bg-white dark:bg-black">
-      <Navigation view={view} setView={setView} />
+      <Suspense fallback={null}>
+        <Navigation view={view} />
+      </Suspense>
 
       <div className="max-w-4xl mx-auto py-8 mt-4">
         {cloudServices && (
@@ -50,5 +54,13 @@ export default function Home() {
         Shift+Tab to outdent • Tab to indent • Enter for new task
       </footer>
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<div className="p-8 font-mono text-sm text-neutral-400">Loading workspace...</div>}>
+      <HomeContent />
+    </Suspense>
   );
 }

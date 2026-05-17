@@ -1,10 +1,10 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, Suspense } from 'react';
 import { ProjectTree } from '@/components/ProjectTree';
 import { Navigation } from '@/components/Navigation';
 import { useAuth } from '@/lib/services/AuthContext';
-import { localProjectService } from '@/lib/services/LocalProjectService';
+import { localProjectService } from '@/lib/services/CachedProjectService';
 import { CloudProjectService } from '@/lib/services/CloudProjectService';
 
 export default function ProjectsPage() {
@@ -17,7 +17,9 @@ export default function ProjectsPage() {
 
   return (
     <main className="flex-1 overflow-auto bg-white dark:bg-black">
-      <Navigation />
+      <Suspense fallback={null}>
+        <Navigation />
+      </Suspense>
 
       <div className="max-w-4xl mx-auto py-8 mt-4">
         <div className="px-4 mb-6">

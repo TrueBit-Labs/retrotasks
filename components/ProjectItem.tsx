@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Trash2, Clock, ListTodo } from 'lucide-react';
 import { Project } from '../lib/objects/Project';
 import { IProjectService } from '../lib/services/IProjectService';
+import { syncService } from '@/lib/services/SyncService';
 
 interface ProjectItemProps {
   project: Project;
@@ -65,13 +66,20 @@ export const ProjectItem: React.FC<ProjectItemProps> = ({ project, projects, onK
     // Check for color
     const { color, match } = projectService.parseText(newText);
     setDetectedColor(color && match ? { color, match } : null);
+
+    // Instant save to Dexie
+    projectService.updateProjectText(project.id, newText);
+  };
+
+  const handleFocus = () => {
+    setIsFocused(true);
+    syncService.setFocusedItem(project.id);
   };
 
   const handleBlur = () => {
     setIsFocused(false);
-    if (text !== project.text) {
-      projectService.updateProjectText(project.id, text).then(onUpdate);
-    }
+    syncService.setFocusedItem(null);
+    onUpdate(); // Final sync with parent
   };
 
   const handleKeyDownLocal = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -110,7 +118,7 @@ export const ProjectItem: React.FC<ProjectItemProps> = ({ project, projects, onK
             value={text}
             onChange={handleChange}
             onKeyDown={handleKeyDownLocal}
-            onFocus={() => setIsFocused(true)}
+            onFocus={handleFocus}
             onBlur={handleBlur}
             placeholder="Type project... e.g. - My App #blue"
             className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${hasConflict ? 'text-red-500 font-bold' : 'text-neutral-800 dark:text-neutral-200'}`}

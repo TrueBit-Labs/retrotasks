@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { localTaskService } from '@/lib/services/LocalTaskService';
+import React, { useEffect, useState, Suspense } from 'react';
+import { localTaskService } from '@/lib/services/CachedTaskService';
 import { Task } from '@/lib/objects/Task';
-import { localProjectService } from '@/lib/services/LocalProjectService';
+import { localProjectService } from '@/lib/services/CachedProjectService';
 import { Project } from '@/lib/objects/Project';
 import { Navigation } from '@/components/Navigation';
 
@@ -18,7 +18,9 @@ export default function DatabasePage() {
 
   return (
     <div className="p-0 font-mono min-h-screen bg-white dark:bg-black text-neutral-800 dark:text-neutral-200">
-      <Navigation />
+      <Suspense fallback={null}>
+        <Navigation />
+      </Suspense>
 
       <div className="p-8 mt-4">
         <div className="mb-12">
