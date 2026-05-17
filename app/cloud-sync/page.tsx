@@ -9,7 +9,7 @@ export default function CloudSyncPage() {
   const { user, login, logout, loading } = useAuth();
 
   return (
-    <main className="flex-1 min-h-screen bg-white dark:bg-black font-mono">
+    <main className="flex-1 min-h-screen bg-background text-foreground font-mono">
       <Suspense fallback={null}>
         <Navigation />
       </Suspense>

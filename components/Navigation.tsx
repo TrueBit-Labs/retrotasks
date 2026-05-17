@@ -3,9 +3,27 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ListTodo, LayoutList, Briefcase, Database, Cloud, RefreshCw, CheckCircle, Clock, AlertCircle, Calendar, ChevronDown, Plus, Settings } from 'lucide-react';
+import { 
+  ListTodo, 
+  LayoutList, 
+  Briefcase, 
+  Database, 
+  Cloud, 
+  RefreshCw, 
+  CheckCircle, 
+  Clock, 
+  AlertCircle, 
+  Calendar, 
+  ChevronDown, 
+  Plus, 
+  Settings,
+  Sun,
+  Moon,
+  Monitor
+} from 'lucide-react';
 import { syncService, SyncStatus } from '@/lib/services/SyncService';
 import { useAuth } from '@/lib/services/AuthContext';
+import { useTheme } from '@/lib/services/ThemeContext';
 import { localCustomViewService } from '@/lib/services/LocalCustomViewService';
 import { CustomViewEntity } from '@/lib/services/Database';
 
@@ -18,10 +36,13 @@ export function Navigation({ view: propsView }: NavigationProps) {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [customViews, setCustomViews] = useState<CustomViewEntity[]>([]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isThemeDropdownOpen, setIsThemeDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const themeDropdownRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const { theme, setTheme } = useTheme();
 
   const currentView = propsView || searchParams.get('view') || 'all';
   const currentViewId = searchParams.get('viewId');
@@ -35,11 +56,14 @@ export function Navigation({ view: propsView }: NavigationProps) {
     loadViews();
   }, [searchParams]);
 
-  // Close dropdown on click outside
+  // Close dropdowns on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsDropdownOpen(false);
+      }
+      if (themeDropdownRef.current && !themeDropdownRef.current.contains(event.target as Node)) {
+        setIsThemeDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -132,7 +156,7 @@ export function Navigation({ view: propsView }: NavigationProps) {
   };
 
   return (
-    <div className="sticky top-0 z-50 bg-white/80 dark:bg-black/80 backdrop-blur">
+    <div className="sticky top-0 z-50 bg-background/80 backdrop-blur">
       {/* Main Header */}
       <header className="border-b border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-6">
@@ -142,87 +166,128 @@ export function Navigation({ view: propsView }: NavigationProps) {
           {renderSyncStatus()}
         </div>
         
-        <div className="flex bg-neutral-100 dark:bg-neutral-900 rounded-md p-1 font-mono">
-          <Link 
-            href="/?view=all"
-            className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/' && currentView === 'all' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
-          >
-            <LayoutList size={14} />
-            All Tasks
-          </Link>
-          <Link 
-            href="/?view=pending"
-            className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/' && currentView === 'pending' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
-          >
-            <ListTodo size={14} />
-            Pending Only
-          </Link>
-
-          <div className="w-[1px] bg-neutral-200 dark:bg-neutral-800 mx-1 my-1" />
-
-          {customViews.length > 0 ? (
-            <div className="relative flex items-center" ref={dropdownRef}>
-              <Link 
-                href={`/?view=custom&viewId=${activeCustomView?.id}`}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-l text-xs transition-all ${pathname === '/' && currentView === 'custom' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
-              >
-                <Settings size={14} />
-                {activeCustomView?.name || 'Custom View'}
-              </Link>
-              <button 
-                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className={`px-1.5 py-1.5 rounded-r border-l border-neutral-200 dark:border-neutral-700 text-xs transition-all ${pathname === '/' && currentView === 'custom' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
-              >
-                <ChevronDown size={14} />
-              </button>
-
-              {isDropdownOpen && (
-                <div className="absolute top-full right-0 mt-1 w-48 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md shadow-lg z-50 py-1 overflow-hidden">
-                  {customViews.map(v => (
-                    <Link
-                      key={v.id}
-                      href={`/?view=custom&viewId=${v.id}`}
-                      onClick={() => setIsDropdownOpen(false)}
-                      className={`block px-4 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors ${currentViewId === v.id ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-neutral-700 dark:text-neutral-300'}`}
-                    >
-                      {v.name}
-                    </Link>
-                  ))}
-                  <div className="border-t border-neutral-100 dark:border-neutral-800 my-1" />
-                  <Link
-                    href="/?view=custom&new=true"
-                    onClick={() => setIsDropdownOpen(false)}
-                    className="flex items-center gap-2 px-4 py-2 text-xs text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-                  >
-                    <Plus size={12} />
-                    Create New
-                  </Link>
-                </div>
-              )}
-            </div>
-          ) : (
+        <div className="flex items-center gap-4">
+          <div className="flex bg-neutral-100 dark:bg-neutral-900 rounded-md p-1 font-mono">
             <Link 
-              href="/?view=custom&new=true"
-              className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/' && searchParams.get('new') === 'true' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+              href="/?view=all"
+              className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/' && currentView === 'all' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
             >
-              <Plus size={14} />
-              Create New
+              <LayoutList size={14} />
+              All Tasks
             </Link>
-          )}
+            <Link 
+              href="/?view=pending"
+              className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/' && currentView === 'pending' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+            >
+              <ListTodo size={14} />
+              Pending Only
+            </Link>
 
-          <div className="w-[1px] bg-neutral-200 dark:bg-neutral-800 mx-1 my-1" />
-          <Link 
-            href="/projects"
-            className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/projects' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
-          >
-            <Briefcase size={14} />
-            Projects
-          </Link>
+            <div className="w-[1px] bg-neutral-200 dark:bg-neutral-800 mx-1 my-1" />
+
+            {customViews.length > 0 ? (
+              <div className="relative flex items-center" ref={dropdownRef}>
+                <Link 
+                  href={`/?view=custom&viewId=${activeCustomView?.id}`}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-l text-xs transition-all ${pathname === '/' && currentView === 'custom' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+                >
+                  <Settings size={14} />
+                  {activeCustomView?.name || 'Custom View'}
+                </Link>
+                <button 
+                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                  className={`px-1.5 py-1.5 rounded-r border-l border-neutral-200 dark:border-neutral-700 text-xs transition-all ${pathname === '/' && currentView === 'custom' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+                >
+                  <ChevronDown size={14} />
+                </button>
+
+                {isDropdownOpen && (
+                  <div className="absolute top-full right-0 mt-1 w-48 bg-background border border-neutral-200 dark:border-neutral-800 rounded-md shadow-lg z-50 py-1 overflow-hidden">
+                    {customViews.map(v => (
+                      <Link
+                        key={v.id}
+                        href={`/?view=custom&viewId=${v.id}`}
+                        onClick={() => setIsDropdownOpen(false)}
+                        className={`block px-4 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors ${currentViewId === v.id ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-neutral-700 dark:text-neutral-300'}`}
+                      >
+                        {v.name}
+                      </Link>
+                    ))}
+                    <div className="border-t border-neutral-100 dark:border-neutral-800 my-1" />
+                    <Link
+                      href="/?view=custom&new=true"
+                      onClick={() => setIsDropdownOpen(false)}
+                      className="flex items-center gap-2 px-4 py-2 text-xs text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                    >
+                      <Plus size={12} />
+                      Create New
+                    </Link>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Link 
+                href="/?view=custom&new=true"
+                className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/' && searchParams.get('new') === 'true' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+              >
+                <Plus size={14} />
+                Create New
+              </Link>
+            )}
+
+            <div className="w-[1px] bg-neutral-200 dark:bg-neutral-800 mx-1 my-1" />
+            <Link 
+              href="/projects"
+              className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/projects' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+            >
+              <Briefcase size={14} />
+              Projects
+            </Link>
+          </div>
+
+          {/* Theme Switcher */}
+          <div className="relative" ref={themeDropdownRef}>
+            <button
+              onClick={() => setIsThemeDropdownOpen(!isThemeDropdownOpen)}
+              className="p-2 rounded-md bg-neutral-100 dark:bg-neutral-900 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"
+              title="Change theme"
+            >
+              {theme === 'light' && <Sun size={16} />}
+              {theme === 'dark' && <Moon size={16} />}
+              {theme === 'system' && <Monitor size={16} />}
+            </button>
+
+            {isThemeDropdownOpen && (
+              <div className="absolute top-full right-0 mt-1 w-32 bg-background border border-neutral-200 dark:border-neutral-800 rounded-md shadow-lg z-50 py-1 overflow-hidden font-mono">
+                <button
+                  onClick={() => { setTheme('light'); setIsThemeDropdownOpen(false); }}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-[10px] uppercase font-bold tracking-tighter hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors ${theme === 'light' ? 'text-blue-600 dark:text-blue-400' : 'text-neutral-700 dark:text-neutral-300'}`}
+                >
+                  <Sun size={12} />
+                  Light
+                </button>
+                <button
+                  onClick={() => { setTheme('dark'); setIsThemeDropdownOpen(false); }}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-[10px] uppercase font-bold tracking-tighter hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors ${theme === 'dark' ? 'text-blue-600 dark:text-blue-400' : 'text-neutral-700 dark:text-neutral-300'}`}
+                >
+                  <Moon size={12} />
+                  Dark
+                </button>
+                <button
+                  onClick={() => { setTheme('system'); setIsThemeDropdownOpen(false); }}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-[10px] uppercase font-bold tracking-tighter hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors ${theme === 'system' ? 'text-blue-600 dark:text-blue-400' : 'text-neutral-700 dark:text-neutral-300'}`}
+                >
+                  <Monitor size={12} />
+                  Auto
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       {/* Sub-header (Always Visible) */}
-      <div className="border-b border-neutral-100 dark:border-neutral-900 bg-neutral-50/50 dark:bg-neutral-950/50 py-2">
+      <div className="border-b border-neutral-100 dark:border-neutral-900 bg-background/50 py-2">
         <div className="px-6 flex items-center gap-8 justify-center">
           <Link 
             href="/timesheet"

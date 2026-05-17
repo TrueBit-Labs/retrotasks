@@ -70,7 +70,7 @@ export default function TimesheetPage() {
 
   if (loading || authLoading) {
     return (
-      <main className="flex-1 bg-white dark:bg-black font-mono">
+      <main className="flex-1 bg-background text-foreground font-mono">
         <Suspense fallback={null}>
           <Navigation />
         </Suspense>
@@ -80,7 +80,7 @@ export default function TimesheetPage() {
   }
 
   return (
-    <main className="flex-1 bg-white dark:bg-black font-mono overflow-auto">
+    <main className="flex-1 bg-background text-foreground font-mono overflow-auto">
       <Suspense fallback={null}>
         <Navigation />
       </Suspense>

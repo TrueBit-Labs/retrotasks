@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/lib/services/AuthContext";
+import { ThemeProvider } from "@/lib/services/ThemeContext";
 
 const departureMono = localFont({
   src: "../public/fonts/departure-mono-1.5/DepartureMono-Regular.woff2",
@@ -21,12 +22,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${departureMono.variable} h-full antialiased`}
+      className={`${departureMono.variable} h-full antialiased transition-colors duration-300`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col font-mono">
-        <AuthProvider>
-          {children}
-        </AuthProvider>
+      <body className="min-h-full flex flex-col font-mono bg-background text-foreground">
+        <ThemeProvider>
+          <AuthProvider>
+            {children}
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -17,7 +17,7 @@ export default function DatabasePage() {
   }, []);
 
   return (
-    <div className="p-0 font-mono min-h-screen bg-white dark:bg-black text-neutral-800 dark:text-neutral-200">
+    <div className="p-0 font-mono min-h-screen bg-background text-foreground">
       <Suspense fallback={null}>
         <Navigation />
       </Suspense>

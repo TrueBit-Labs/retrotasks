@@ -45,7 +45,7 @@ function HomeContent() {
   };
 
   return (
-    <main className="flex-1 overflow-auto bg-white dark:bg-black">
+    <main className="flex-1 overflow-auto bg-background text-foreground">
       <Suspense fallback={null}>
         <Navigation view={view as any} />
       </Suspense>

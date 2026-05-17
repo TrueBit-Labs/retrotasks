@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Filter, Save, X, Check, ChevronDown, RefreshCw } from 'lucide-react';
+import { Filter, Save, ChevronDown, RefreshCw } from 'lucide-react';
 import { TaskFilters, CustomViewEntity } from '@/lib/services/Database';
 import { localCustomViewService } from '@/lib/services/LocalCustomViewService';
 import { Project } from '@/lib/objects/Project';
@@ -31,10 +31,14 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
     if (viewId && !isNew) {
       localCustomViewService.getView(viewId).then(view => {
         if (view) {
-          setActiveView(view);
-          setFilters(view.filters);
+          const migratedFilters = {
+            ...view.filters,
+            relativeDates: view.filters.relativeDates || []
+          };
+          setActiveView({ ...view, filters: migratedFilters });
+          setFilters(migratedFilters);
           setViewName(view.name);
-          onFiltersChange(view.filters);
+          onFiltersChange(migratedFilters);
         }
       });
     } else if (isNew) {
@@ -49,7 +53,13 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
   const isDirty = useMemo(() => {
     if (isNew) return true;
     if (!activeView) return false;
-    return JSON.stringify(filters) !== JSON.stringify(activeView.filters) || viewName !== activeView.name;
+    
+    const currentRDs = filters.relativeDates || [];
+    const activeRDs = activeView.filters.relativeDates || [];
+
+    return JSON.stringify({ ...filters, relativeDates: currentRDs }) !== 
+           JSON.stringify({ ...activeView.filters, relativeDates: activeRDs }) || 
+           viewName !== activeView.name;
   }, [filters, activeView, viewName, isNew]);
 
   const handleSave = async () => {
@@ -89,7 +99,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
         <span className="text-[10px] font-bold uppercase tracking-widest">Filters</span>
       </div>
 
-      {/* View Name (if new or editing) */}
       <div className="flex items-center gap-2">
         <input 
           type="text"
@@ -100,13 +109,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
         />
       </div>
 
-      {/* Status Filter */}
       <div className="flex items-center gap-2">
         <span className="text-[10px] text-neutral-500 uppercase">Status:</span>
         <select 
           value={filters.status}
           onChange={(e) => updateFilter({ status: e.target.value as any })}
-          className="bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] outline-none"
+          className="bg-background text-foreground border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] outline-none"
         >
           <option value="all">All</option>
           <option value="pending">Pending</option>
@@ -114,7 +122,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
         </select>
       </div>
 
-      {/* Projects Filter */}
       <div className="flex items-center gap-2">
         <span className="text-[10px] text-neutral-500 uppercase">Projects:</span>
         <div className="flex flex-wrap gap-1 max-w-xs">
@@ -122,7 +129,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
              <span className="text-[11px] text-neutral-400 italic">No projects</span>
            ) : (
              <div className="relative group">
-                <button className="bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] flex items-center gap-2 min-w-[100px]">
+                <button className="bg-background text-foreground border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] flex items-center gap-2 min-w-[100px]">
                   {filters.projectIds.length === 0 ? 'Any Project' : `${filters.projectIds.length} Selected`}
                   <ChevronDown size={10} />
                 </button>
@@ -144,13 +151,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
         </div>
       </div>
 
-      {/* Date Filter */}
       <div className="flex items-center gap-2">
         <span className="text-[10px] text-neutral-500 uppercase">Date:</span>
         <select 
           value={filters.dateType}
           onChange={(e) => updateFilter({ dateType: e.target.value as any })}
-          className="bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] outline-none"
+          className="bg-background text-foreground border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] outline-none"
         >
           <option value="any">Any Time</option>
           <option value="relative">Relative</option>
@@ -159,8 +165,8 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
         
         {filters.dateType === 'relative' && (
           <div className="relative group">
-            <button className="bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] flex items-center gap-2 min-w-[100px]">
-              {filters.relativeDates.length === 0 ? 'Select Dates' : `${filters.relativeDates.length} Selected`}
+            <button className="bg-background text-foreground border border-neutral-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] flex items-center gap-2 min-w-[100px]">
+              {(filters.relativeDates || []).length === 0 ? 'Select Dates' : `${(filters.relativeDates || []).length} Selected`}
               <ChevronDown size={10} />
             </button>
             <div className="absolute top-full left-0 mt-1 w-40 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md shadow-xl z-[60] hidden group-hover:block p-2">
@@ -168,11 +174,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 <label key={rd} className="flex items-center gap-2 px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded cursor-pointer">
                   <input 
                     type="checkbox" 
-                    checked={filters.relativeDates.includes(rd as any)}
+                    checked={(filters.relativeDates || []).includes(rd as any)}
                     onChange={() => {
-                      const newRDs = filters.relativeDates.includes(rd as any)
-                        ? filters.relativeDates.filter(r => r !== rd)
-                        : [...filters.relativeDates, rd as any];
+                      const currentRDs = filters.relativeDates || [];
+                      const newRDs = currentRDs.includes(rd as any)
+                        ? currentRDs.filter(r => r !== rd)
+                        : [...currentRDs, rd as any];
                       updateFilter({ relativeDates: newRDs });
                     }}
                     className="rounded border-neutral-300"
@@ -190,20 +197,19 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
               type="date" 
               value={filters.exactDateStart || ''}
               onChange={(e) => updateFilter({ exactDateStart: e.target.value })}
-              className="bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded px-1 py-0.5 text-[10px]"
+              className="bg-background text-foreground border border-neutral-200 dark:border-neutral-800 rounded px-1 py-0.5 text-[10px]"
             />
             <span className="text-[10px]">-</span>
             <input 
               type="date" 
               value={filters.exactDateEnd || ''}
               onChange={(e) => updateFilter({ exactDateEnd: e.target.value })}
-              className="bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded px-1 py-0.5 text-[10px]"
+              className="bg-background text-foreground border border-neutral-200 dark:border-neutral-800 rounded px-1 py-0.5 text-[10px]"
             />
           </div>
         )}
       </div>
 
-      {/* Save Button */}
       <div className="flex-1 flex justify-end">
         {isDirty && (
           <button 
