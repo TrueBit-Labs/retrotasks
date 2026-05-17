@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Task } from '../lib/objects/Task';
 import { Project } from '../lib/objects/Project';
 import { ITaskService } from '../lib/services/ITaskService';
 import { IProjectService } from '../lib/services/IProjectService';
+import { TaskFilters } from '../lib/services/Database';
 import { TaskItem } from './TaskItem';
 
 interface TaskTreeProps {
   filterPending?: boolean;
+  customFilters?: TaskFilters | null;
   taskService: ITaskService;
   projectService: IProjectService;
   label?: string;
@@ -16,12 +18,14 @@ interface TaskTreeProps {
 
 export const TaskTree: React.FC<TaskTreeProps> = ({ 
   filterPending = false,
+  customFilters,
   taskService,
   projectService,
   label
 }) => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projectColors, setProjectColors] = useState<Record<string, string>>({});
+  const [projectSlugs, setProjectSlugs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
 
   const loadTasks = useCallback(async () => {
@@ -61,27 +65,18 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
       return defaultColor;
     };
 
-    // Pre-resolve all official project colors
     allProjects.forEach(p => getProjectColor(p.id));
 
     const colors: Record<string, string> = {};
-    
-    // Function to resolve color for any slug (official or ad-hoc)
     const resolveSlugColor = (slug: string): string => {
       if (colors[slug]) return colors[slug];
-
       const id = slugToId.get(slug);
-      if (id) {
-        return getProjectColor(id);
-      }
-
-      // If ad-hoc, try to find the parent by stripping the last segment
+      if (id) return getProjectColor(id);
       const lastHyphen = slug.lastIndexOf('-');
       if (lastHyphen !== -1) {
         const parentSlug = slug.substring(0, lastHyphen);
         return resolveSlugColor(parentSlug);
       }
-
       return '#a855f7';
     };
 
@@ -91,46 +86,116 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
       }
     });
 
-    // Also ensure all official slugs are in the colors record
     slugToId.forEach((id, slug) => {
       colors[slug] = getProjectColor(id);
     });
 
     setProjectColors(colors);
+    setProjectSlugs(idToSlug);
     setTasks(allTasks);
     setLoading(false);
   }, [taskService, projectService]);
 
   useEffect(() => {
     loadTasks();
-    const interval = setInterval(loadTasks, 2000); // refresh for timers, slowed down for cloud
+    const interval = setInterval(loadTasks, 2000);
     return () => clearInterval(interval);
   }, [loadTasks]);
 
-  const getFlattenedTasks = useCallback(() => {
-    const flat: Task[] = [];
-    const traverse = (parentId: string | null) => {
-      let siblings = tasks.filter(t => t.parentId === parentId);
-      
-      if (filterPending) {
-        siblings = siblings.filter(t => {
-          if (!t.isCompleted) return true;
-          const hasPendingChild = (id: string): boolean => {
-            const children = tasks.filter(c => c.parentId === id);
-            return children.some(c => !c.isCompleted || hasPendingChild(c.id));
-          };
-          return hasPendingChild(t.id);
-        });
-      }
+  // Filtering Logic
+  const filteredTasks = useMemo(() => {
+    if (!customFilters && !filterPending) return tasks;
 
-      siblings.sort((a, b) => a.order - b.order).forEach(t => {
-        flat.push(t);
-        traverse(t.id);
-      });
+    const matches = (t: Task): boolean => {
+      // 1. Status Filter
+      if (filterPending && t.isCompleted) return false;
+      if (customFilters) {
+        if (customFilters.status === 'pending' && t.isCompleted) return false;
+        if (customFilters.status === 'completed' && !t.isCompleted) return false;
+
+        // 2. Project Filter
+        if (customFilters.projectIds.length > 0) {
+          if (!t.projectId) return false;
+          
+          // Resolve selected Project IDs (UUIDs) to their full Slugs
+          const selectedSlugs = customFilters.projectIds
+            .map(id => projectSlugs[id])
+            .filter(Boolean);
+
+          const hasProjectMatch = selectedSlugs.some(slug => 
+            t.projectId === slug || t.projectId?.startsWith(`${slug}-`)
+          );
+          if (!hasProjectMatch) return false;
+        }
+
+        // 3. Date Filter
+        if (customFilters.dateType !== 'any') {
+          if (!t.deadline) return false;
+          
+          // Normalize both dates to midnight for comparison
+          const deadline = new Date(t.deadline);
+          deadline.setHours(0, 0, 0, 0);
+          
+          const now = new Date();
+          now.setHours(0, 0, 0, 0);
+
+          if (customFilters.dateType === 'relative') {
+            const tomorrow = new Date(now);
+            tomorrow.setDate(now.getDate() + 1);
+            const next7 = new Date(now);
+            next7.setDate(now.getDate() + 7);
+
+            switch (customFilters.relativeDate) {
+              case 'today':
+                if (deadline.getTime() !== now.getTime()) return false;
+                break;
+              case 'tomorrow':
+                if (deadline.getTime() !== tomorrow.getTime()) return false;
+                break;
+              case 'overdue':
+                if (deadline.getTime() >= now.getTime() || t.isCompleted) return false;
+                break;
+              case 'next7days':
+                if (deadline.getTime() < now.getTime() || deadline.getTime() > next7.getTime()) return false;
+                break;
+            }
+          } else if (customFilters.dateType === 'exact') {
+            if (customFilters.exactDateStart) {
+               const start = new Date(customFilters.exactDateStart);
+               start.setHours(0, 0, 0, 0);
+               if (deadline < start) return false;
+            }
+            if (customFilters.exactDateEnd) {
+               const end = new Date(customFilters.exactDateEnd);
+               end.setHours(0, 0, 0, 0);
+               if (deadline > end) return false;
+            }
+          }
+        }
+      }
+      return true;
     };
-    traverse(null);
-    return flat;
-  }, [tasks, filterPending]);
+
+    const visibleIds = new Set<string>();
+    const taskMap = new Map<string, Task>(tasks.map(t => [t.id, t]));
+
+    tasks.forEach(t => {
+      if (matches(t)) {
+        visibleIds.add(t.id);
+        // Add all ancestors to ensure tree path is visible
+        let curr = t;
+        while (curr.parentId) {
+          const parent = taskMap.get(curr.parentId);
+          if (parent) {
+            visibleIds.add(parent.id);
+            curr = parent;
+          } else break;
+        }
+      }
+    });
+
+    return tasks.filter(t => visibleIds.has(t.id));
+  }, [tasks, customFilters, filterPending]);
 
   const handleKeyDown = async (e: React.KeyboardEvent, id: string) => {
     const task = tasks.find(t => t.id === id);
@@ -141,13 +206,11 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
     if (e.key === 'Enter') {
       e.preventDefault();
 
-      // Smart Outdent: If task is empty and has a parent, outdent instead of creating new
       if (target.value === '' && task.parentId) {
         const parent = tasks.find(t => t.id === task.parentId);
         const newParentId = parent?.parentId || null;
         const newOrder = (parent?.order || 0) + 1;
 
-        // Optimistic State
         setTasks(prev => {
           const shifted = prev.map(t => 
             t.parentId === newParentId && t.order >= newOrder
@@ -161,13 +224,11 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
           );
         });
 
-        // Focus restoration
         setTimeout(() => {
           const el = document.getElementById(`task-input-${task.id}`);
           if (el) el.focus();
         }, 0);
 
-        // Background persistence
         (async () => {
           const newSiblings = tasks.filter(t => t.parentId === newParentId && t.order >= newOrder);
           for (const s of newSiblings) {
@@ -180,8 +241,6 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
       }
 
       const newId = crypto.randomUUID();
-      
-      // Optimistic update for creation
       const newTask = new Task({
         id: newId,
         text: '',
@@ -204,19 +263,16 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
         return [...updated, newTask];
       });
 
-      // Focus on the new task immediately
       setTimeout(() => {
         const el = document.getElementById(`task-input-${newId}`);
         if (el) el.focus();
       }, 0);
 
-      // Async background persistence
       (async () => {
         const siblings = tasks.filter(t => t.parentId === task.parentId && t.order > task.order);
         for (const sibling of siblings) {
           await taskService.updateOrder(sibling.id, sibling.order + 1);
         }
-        
         await taskService.createTask({
           id: newId,
           text: '',
@@ -228,13 +284,11 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
     } else if (e.key === 'Tab') {
       e.preventDefault();
       if (e.shiftKey) {
-        // Outdent: Move to parent's level, after the parent
         if (task.parentId) {
           const parent = tasks.find(t => t.id === task.parentId);
           const newParentId = parent?.parentId || null;
           const newOrder = (parent?.order || 0) + 1;
           
-          // Optimistic State
           setTasks(prev => {
             const shifted = prev.map(t => 
               t.parentId === newParentId && t.order >= newOrder
@@ -248,13 +302,11 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
             );
           });
 
-          // Focus restoration
           setTimeout(() => {
             const el = document.getElementById(`task-input-${task.id}`);
             if (el) el.focus();
           }, 0);
 
-          // Background persistence
           (async () => {
             const newSiblings = tasks.filter(t => t.parentId === newParentId && t.order >= newOrder);
             for (const s of newSiblings) {
@@ -265,27 +317,23 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
           })();
         }
       } else {
-        // Indent: Move to child of previous sibling
         const siblings = tasks.filter(t => t.parentId === task.parentId && t.order < task.order);
         if (siblings.length > 0) {
           const prevSibling = siblings.sort((a, b) => b.order - a.order)[0];
           const children = tasks.filter(t => t.parentId === prevSibling.id);
           const newOrder = children.length > 0 ? Math.max(...children.map(c => c.order)) + 1 : 0;
           
-          // Optimistic State
           setTasks(prev => prev.map(t => 
             t.id === task.id 
               ? new Task({ ...t, parentId: prevSibling.id, order: newOrder }) 
               : t
           ));
 
-          // Focus restoration
           setTimeout(() => {
             const el = document.getElementById(`task-input-${task.id}`);
             if (el) el.focus();
           }, 0);
 
-          // Background persistence
           (async () => {
             await taskService.moveTask(task.id, prevSibling.id, newOrder);
             await loadTasks();
@@ -293,14 +341,12 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
         }
       }
     } else if (e.key === 'Backspace') {
-      // If at start of line and it's a sub-task, OR if task is empty and it's a sub-task: Outdent
       if (((target.selectionStart === 0 && target.selectionEnd === 0) || target.value === '') && task.parentId) {
         e.preventDefault();
         const parent = tasks.find(t => t.id === task.parentId);
         const newParentId = parent?.parentId || null;
         const newOrder = (parent?.order || 0) + 1;
         
-        // Optimistic State
         setTasks(prev => {
           const shifted = prev.map(t => 
             t.parentId === newParentId && t.order >= newOrder
@@ -314,13 +360,11 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
           );
         });
 
-        // Focus restoration
         setTimeout(() => {
           const el = document.getElementById(`task-input-${task.id}`);
           if (el) el.focus();
         }, 0);
 
-        // Background persistence
         (async () => {
           const newSiblings = tasks.filter(t => t.parentId === newParentId && t.order >= newOrder);
           for (const s of newSiblings) {
@@ -332,19 +376,13 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
         return;
       }
 
-      // If input is empty and it's a root task: Delete
       if (target.value === '' && !task.parentId) {
         e.preventDefault();
-        
-        // Find task visually above for focus
-        const flatTasks = getFlattenedTasks();
-        const currentIndex = flatTasks.findIndex(t => t.id === id);
-        const prevTask = currentIndex > 0 ? flatTasks[currentIndex - 1] : null;
+        const currentIndex = tasks.findIndex(t => t.id === id);
+        const prevTask = currentIndex > 0 ? tasks[currentIndex - 1] : null;
 
-        // Optimistic State: Remove task
         setTasks(prev => prev.filter(t => t.id !== id));
 
-        // Background persistence
         (async () => {
           await taskService.deleteTask(id);
           await loadTasks();
@@ -364,20 +402,23 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
   };
 
   const renderTree = (parentId: string | null, depth: number): React.ReactNode => {
-    let filteredTasks = tasks.filter(t => t.parentId === parentId);
-    
-    if (filterPending) {
-      filteredTasks = filteredTasks.filter(t => {
-        if (!t.isCompleted) return true;
-        const hasPendingChild = (id: string): boolean => {
-          const children = tasks.filter(c => c.parentId === id);
-          return children.some(c => !c.isCompleted || hasPendingChild(c.id));
-        };
-        return hasPendingChild(t.id);
-      });
-    }
+    const isProjectMarker = (text: string) => text.startsWith('project::') || text.startsWith('sub-project::');
 
-    return filteredTasks.sort((a, b) => a.order - b.order).map(task => (
+    const siblings = filteredTasks.filter(t => t.parentId === parentId);
+    
+    // Sort logic: 
+    // 1. Non-projects come before projects
+    // 2. Within those groups, use the 'order' property
+    const sortedSiblings = [...siblings].sort((a, b) => {
+      const aIsProject = isProjectMarker(a.text);
+      const bIsProject = isProjectMarker(b.text);
+
+      if (aIsProject && !bIsProject) return 1;
+      if (!aIsProject && bIsProject) return -1;
+      return a.order - b.order;
+    });
+
+    return sortedSiblings.map(task => (
       <React.Fragment key={task.id}>
         <TaskItem 
           task={task} 
@@ -401,15 +442,17 @@ export const TaskTree: React.FC<TaskTreeProps> = ({
           <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-[0.2em]">{label}</span>
         </div>
       )}
-      {tasks.length === 0 ? (
+      {filteredTasks.length === 0 ? (
         <div className="flex flex-col items-center justify-center p-20 border-2 border-dashed border-neutral-200 dark:border-neutral-800 rounded-lg">
-           <p className="text-neutral-400 font-mono text-sm mb-4">No tasks found</p>
-           <button 
-              onClick={() => taskService.createTask({ id: crypto.randomUUID(), text: '', parentId: null, order: 0 }).then(loadTasks)}
-              className="bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black px-4 py-2 rounded font-mono text-xs hover:opacity-80 transition-opacity"
-          >
-            + Create your first task
-          </button>
+           <p className="text-neutral-400 font-mono text-sm mb-4">No tasks match your filters</p>
+           {!customFilters && (
+             <button 
+                onClick={() => taskService.createTask({ id: crypto.randomUUID(), text: '', parentId: null, order: 0 }).then(loadTasks)}
+                className="bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black px-4 py-2 rounded font-mono text-xs hover:opacity-80 transition-opacity"
+            >
+              + Create your first task
+            </button>
+           )}
         </div>
       ) : (
         renderTree(null, 0)

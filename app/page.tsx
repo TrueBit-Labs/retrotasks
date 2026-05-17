@@ -1,41 +1,73 @@
 'use client';
 
-import { useMemo, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useMemo, Suspense, useState, useEffect } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { TaskTree } from '@/components/TaskTree';
 import { Navigation } from '@/components/Navigation';
+import { FilterToolbar } from '@/components/FilterToolbar';
 import { useAuth } from '@/lib/services/AuthContext';
 import { localTaskService } from '@/lib/services/CachedTaskService';
 import { localProjectService } from '@/lib/services/CachedProjectService';
 import { CloudTaskService } from '@/lib/services/CloudTaskService';
 import { CloudProjectService } from '@/lib/services/CloudProjectService';
+import { TaskFilters } from '@/lib/services/Database';
+import { Project } from '@/lib/objects/Project';
 
 function HomeContent() {
   const searchParams = useSearchParams();
-  const view = (searchParams.get('view') as 'all' | 'pending') || 'all';
+  const router = useRouter();
+  const view = searchParams.get('view') || 'all';
+  const viewId = searchParams.get('viewId');
+  const isNew = searchParams.get('new') === 'true';
   const { user } = useAuth();
+  
+  const [activeFilters, setActiveFilters] = useState<TaskFilters | null>(null);
+  const [allProjects, setAllProjects] = useState<Project[]>([]);
 
-  const cloudServices = useMemo(() => {
-    if (!user) return null;
+  const services = useMemo(() => {
+    const isCloud = !!user;
     return {
-      taskService: new CloudTaskService(user.uid),
-      projectService: new CloudProjectService(user.uid)
+      taskService: isCloud ? new CloudTaskService(user.uid) : localTaskService,
+      projectService: isCloud ? new CloudProjectService(user.uid) : localProjectService
     };
   }, [user]);
+
+  // Load all projects for the filter toolbar
+  useEffect(() => {
+    services.projectService.getAllProjects().then(setAllProjects);
+  }, [services]);
+
+  const handleSaved = (newView: any) => {
+    // If it was a new view, redirect to its ID
+    if (isNew) {
+      router.push(`/?view=custom&viewId=${newView.id}`);
+    }
+  };
 
   return (
     <main className="flex-1 overflow-auto bg-white dark:bg-black">
       <Suspense fallback={null}>
-        <Navigation view={view} />
+        <Navigation view={view as any} />
       </Suspense>
 
+      {view === 'custom' && (
+        <FilterToolbar 
+          viewId={viewId}
+          isNew={isNew}
+          projects={allProjects}
+          onFiltersChange={setActiveFilters}
+          onSaved={handleSaved}
+        />
+      )}
+
       <div className="max-w-4xl mx-auto py-8 mt-4">
-        {cloudServices && (
+        {user && (
           <>
             <TaskTree 
-              filterPending={view === 'pending'} 
-              taskService={cloudServices.taskService}
-              projectService={cloudServices.projectService}
+              filterPending={view === 'pending'}
+              customFilters={view === 'custom' ? activeFilters : undefined}
+              taskService={new CloudTaskService(user.uid)}
+              projectService={new CloudProjectService(user.uid)}
               label="Cloud Workspace"
             />
             <hr className="my-12 border-t-2 border-dashed border-neutral-200 dark:border-neutral-800" />
@@ -43,7 +75,8 @@ function HomeContent() {
         )}
         
         <TaskTree 
-          filterPending={view === 'pending'} 
+          filterPending={view === 'pending'}
+          customFilters={view === 'custom' ? activeFilters : undefined}
           taskService={localTaskService}
           projectService={localProjectService}
           label={user ? "Local Workspace (Offline)" : undefined}

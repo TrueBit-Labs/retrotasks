@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ListTodo, LayoutList, Briefcase, Database, Cloud, RefreshCw, CheckCircle, Clock, AlertCircle, Calendar } from 'lucide-react';
+import { ListTodo, LayoutList, Briefcase, Database, Cloud, RefreshCw, CheckCircle, Clock, AlertCircle, Calendar, ChevronDown, Plus, Settings } from 'lucide-react';
 import { syncService, SyncStatus } from '@/lib/services/SyncService';
 import { useAuth } from '@/lib/services/AuthContext';
+import { localCustomViewService } from '@/lib/services/LocalCustomViewService';
+import { CustomViewEntity } from '@/lib/services/Database';
 
 interface NavigationProps {
   view?: 'all' | 'pending';
@@ -14,11 +16,47 @@ interface NavigationProps {
 
 export function Navigation({ view: propsView }: NavigationProps) {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
+  const [customViews, setCustomViews] = useState<CustomViewEntity[]>([]);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user } = useAuth();
 
   const currentView = propsView || searchParams.get('view') || 'all';
+  const currentViewId = searchParams.get('viewId');
+
+  // Load custom views
+  useEffect(() => {
+    const loadViews = async () => {
+      const views = await localCustomViewService.getAllViews();
+      setCustomViews(views);
+    };
+    loadViews();
+  }, [searchParams]);
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Remember last view
+  useEffect(() => {
+    if (currentView === 'custom' && currentViewId) {
+      localStorage.setItem('lastCustomViewId', currentViewId);
+    }
+  }, [currentView, currentViewId]);
+
+  const lastCustomViewId = typeof window !== 'undefined' ? localStorage.getItem('lastCustomViewId') : null;
+  const activeCustomView = customViews.find(v => v.id === currentViewId) || 
+                          (lastCustomViewId ? customViews.find(v => v.id === lastCustomViewId) : null) ||
+                          customViews[0];
 
   // Subscribe to sync status
   useEffect(() => {
@@ -45,7 +83,6 @@ export function Navigation({ view: propsView }: NavigationProps) {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (syncStatus === 'pending' || syncStatus === 'syncing') {
         e.preventDefault();
-        // Modern browsers require setting returnValue
         e.returnValue = 'You have unsaved changes. Are you sure you want to leave?';
         return e.returnValue;
       }
@@ -120,6 +157,59 @@ export function Navigation({ view: propsView }: NavigationProps) {
             <ListTodo size={14} />
             Pending Only
           </Link>
+
+          <div className="w-[1px] bg-neutral-200 dark:bg-neutral-800 mx-1 my-1" />
+
+          {customViews.length > 0 ? (
+            <div className="relative flex items-center" ref={dropdownRef}>
+              <Link 
+                href={`/?view=custom&viewId=${activeCustomView?.id}`}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-l text-xs transition-all ${pathname === '/' && currentView === 'custom' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+              >
+                <Settings size={14} />
+                {activeCustomView?.name || 'Custom View'}
+              </Link>
+              <button 
+                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                className={`px-1.5 py-1.5 rounded-r border-l border-neutral-200 dark:border-neutral-700 text-xs transition-all ${pathname === '/' && currentView === 'custom' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+              >
+                <ChevronDown size={14} />
+              </button>
+
+              {isDropdownOpen && (
+                <div className="absolute top-full right-0 mt-1 w-48 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md shadow-lg z-50 py-1 overflow-hidden">
+                  {customViews.map(v => (
+                    <Link
+                      key={v.id}
+                      href={`/?view=custom&viewId=${v.id}`}
+                      onClick={() => setIsDropdownOpen(false)}
+                      className={`block px-4 py-2 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors ${currentViewId === v.id ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-neutral-700 dark:text-neutral-300'}`}
+                    >
+                      {v.name}
+                    </Link>
+                  ))}
+                  <div className="border-t border-neutral-100 dark:border-neutral-800 my-1" />
+                  <Link
+                    href="/?view=custom&new=true"
+                    onClick={() => setIsDropdownOpen(false)}
+                    className="flex items-center gap-2 px-4 py-2 text-xs text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                  >
+                    <Plus size={12} />
+                    Create New
+                  </Link>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link 
+              href="/?view=custom&new=true"
+              className={`flex items-center gap-2 px-3 py-1.5 rounded text-xs transition-all ${pathname === '/' && searchParams.get('new') === 'true' ? 'bg-white dark:bg-neutral-800 shadow-sm text-neutral-900 dark:text-neutral-100' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+            >
+              <Plus size={14} />
+              Create New
+            </Link>
+          )}
+
           <div className="w-[1px] bg-neutral-200 dark:bg-neutral-800 mx-1 my-1" />
           <Link 
             href="/projects"

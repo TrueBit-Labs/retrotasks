@@ -43,17 +43,35 @@ export interface TimeLogEntity {
   isDeleted: boolean;
 }
 
+export interface TaskFilters {
+  status: 'all' | 'pending' | 'completed';
+  projectIds: string[];
+  dateType: 'any' | 'relative' | 'exact';
+  relativeDate?: 'overdue' | 'today' | 'tomorrow' | 'next7days';
+  exactDateStart?: string;
+  exactDateEnd?: string;
+}
+
+export interface CustomViewEntity {
+  id: string;
+  name: string;
+  filters: TaskFilters;
+  updatedAt: number;
+}
+
 export class AppDatabase extends Dexie {
   tasks!: EntityTable<TaskEntity, 'id'>;
   projects!: EntityTable<ProjectEntity, 'id'>;
   timeLogs!: EntityTable<TimeLogEntity, 'id'>;
+  customViews!: EntityTable<CustomViewEntity, 'id'>;
 
   constructor() {
     super('TasksDatabase');
-    this.version(5).stores({
+    this.version(6).stores({
       tasks: 'id, userId, parentId, projectId, isCompleted, order, timerState, lastUpdatedAt, lastSyncedAt, isDeleted',
       projects: 'id, userId, parentId, order, lastUpdatedAt, lastSyncedAt, isDeleted',
-      timeLogs: 'id, userId, taskId, projectId, date, lastUpdatedAt, lastSyncedAt, isDeleted'
+      timeLogs: 'id, userId, taskId, projectId, date, lastUpdatedAt, lastSyncedAt, isDeleted',
+      customViews: 'id, name, updatedAt'
     });
   }
 }
