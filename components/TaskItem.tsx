@@ -5,6 +5,7 @@ import { Play, Pause, CheckCircle2, Trash2 } from 'lucide-react';
 import { Task } from '../lib/objects/Task';
 import { ITaskService } from '../lib/services/ITaskService';
 import { syncService } from '@/lib/services/SyncService';
+import { renderMarkdown } from '../lib/utils/markdown';
 import * as chrono from 'chrono-node';
 
 interface TaskItemProps {
@@ -123,32 +124,50 @@ export const TaskItem: React.FC<TaskItemProps> = ({ task, onKeyDown, onUpdate, d
         className={`flex items-start gap-2 py-0.5 px-2 hover:bg-neutral-50 dark:hover:bg-neutral-900/50 rounded transition-colors border-l-2 ${!isProjectMarker ? 'border-transparent hover:border-neutral-200 dark:hover:border-neutral-800' : ''}`}
         style={isProjectMarker ? markerStyle : {}}
       >
-        <div className="flex-1 flex flex-col items-start relative">
-          <textarea
-            id={`task-input-${task.id}`}
-            ref={textareaRef}
-            value={text}
-            onChange={handleChange}
-            onKeyDown={handleKeyDownLocal}
-            onFocus={handleFocus}
-            onBlur={handleBlur}
-            placeholder={isProjectMarker ? "" : "Type task... e.g. - to start"}
-            className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${
-              isProjectMarker 
-                ? 'font-bold' 
-                : task.isCompleted ? 'text-neutral-400 line-through' : 'text-neutral-800 dark:text-neutral-200'
-            }`}
-            rows={1}
-            style={{ 
-               height: 'auto',
-               color: isProjectMarker && projectColor ? projectColor : undefined
-            }}
-            onInput={(e) => {
-              const target = e.target as HTMLTextAreaElement;
-              target.style.height = 'auto';
-              target.style.height = `${target.scrollHeight}px`;
-            }}
-          />
+        <div className="flex-1 flex flex-col items-start relative min-w-0">
+          {!isFocused && !isProjectMarker && text !== '' && text.includes('[') && text.includes('](') ? (
+            <div 
+              className={`w-full py-0.5 leading-relaxed font-mono text-sm break-words whitespace-pre-wrap cursor-text ${
+                task.isCompleted ? 'text-neutral-400 line-through' : 'text-neutral-800 dark:text-neutral-200'
+              }`}
+              onClick={() => {
+                setIsFocused(true);
+                syncService.setFocusedItem(task.id);
+                setTimeout(() => {
+                  const el = document.getElementById(`task-input-${task.id}`);
+                  if (el) el.focus();
+                }, 0);
+              }}
+            >
+              {renderMarkdown(text)}
+            </div>
+          ) : (
+            <textarea
+              id={`task-input-${task.id}`}
+              ref={textareaRef}
+              value={text}
+              onChange={handleChange}
+              onKeyDown={handleKeyDownLocal}
+              onFocus={handleFocus}
+              onBlur={handleBlur}
+              placeholder={isProjectMarker ? "" : "Type task... e.g. - to start"}
+              className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${
+                isProjectMarker 
+                  ? 'font-bold' 
+                  : task.isCompleted ? 'text-neutral-400 line-through' : 'text-neutral-800 dark:text-neutral-200'
+              }`}
+              rows={1}
+              style={{ 
+                 height: 'auto',
+                 color: isProjectMarker && projectColor ? projectColor : undefined
+              }}
+              onInput={(e) => {
+                const target = e.target as HTMLTextAreaElement;
+                target.style.height = 'auto';
+                target.style.height = `${target.scrollHeight}px`;
+              }}
+            />
+          )}
           {detectedDate && (
             <div className="text-[10px] text-blue-600 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-400 px-2 py-0.5 rounded-sm mt-1">
               Press Tab/Esc to set deadline: {detectedDate.date.toLocaleDateString()}

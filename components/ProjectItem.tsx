@@ -5,6 +5,7 @@ import { Trash2, Clock, ListTodo } from 'lucide-react';
 import { Project } from '../lib/objects/Project';
 import { IProjectService } from '../lib/services/IProjectService';
 import { syncService } from '@/lib/services/SyncService';
+import { renderMarkdown } from '../lib/utils/markdown';
 
 interface ProjectItemProps {
   project: Project;
@@ -111,25 +112,41 @@ export const ProjectItem: React.FC<ProjectItemProps> = ({ project, projects, onK
       style={{ marginLeft: `${depth * 24}px` }}
     >
       <div className="flex items-start gap-2 py-0.5 px-2 hover:bg-neutral-50 dark:hover:bg-neutral-900/50 rounded transition-colors border-l-2 border-transparent hover:border-neutral-200 dark:hover:border-neutral-800">
-        <div className="flex-1 flex flex-col items-start relative">
-          <textarea
-            id={`project-input-${project.id}`}
-            ref={textareaRef}
-            value={text}
-            onChange={handleChange}
-            onKeyDown={handleKeyDownLocal}
-            onFocus={handleFocus}
-            onBlur={handleBlur}
-            placeholder="Type project... e.g. - My App #blue"
-            className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${hasConflict ? 'text-red-500 font-bold' : 'text-neutral-800 dark:text-neutral-200'}`}
-            rows={1}
-            style={{ height: 'auto' }}
-            onInput={(e) => {
-              const target = e.target as HTMLTextAreaElement;
-              target.style.height = 'auto';
-              target.style.height = `${target.scrollHeight}px`;
-            }}
-          />
+        <div className="flex-1 flex flex-col items-start relative min-w-0">
+          {!isFocused && text !== '' && text.includes('[') && text.includes('](') ? (
+            <div 
+              className={`w-full py-0.5 leading-relaxed font-mono text-sm break-words whitespace-pre-wrap cursor-text ${hasConflict ? 'text-red-500 font-bold' : 'text-neutral-800 dark:text-neutral-200'}`}
+              onClick={() => {
+                setIsFocused(true);
+                syncService.setFocusedItem(project.id);
+                setTimeout(() => {
+                  const el = document.getElementById(`project-input-${project.id}`);
+                  if (el) el.focus();
+                }, 0);
+              }}
+            >
+              {renderMarkdown(text)}
+            </div>
+          ) : (
+            <textarea
+              id={`project-input-${project.id}`}
+              ref={textareaRef}
+              value={text}
+              onChange={handleChange}
+              onKeyDown={handleKeyDownLocal}
+              onFocus={handleFocus}
+              onBlur={handleBlur}
+              placeholder="Type project... e.g. - My App #blue"
+              className={`w-full bg-transparent resize-none overflow-hidden focus:outline-none py-0.5 leading-relaxed font-mono text-sm ${hasConflict ? 'text-red-500 font-bold' : 'text-neutral-800 dark:text-neutral-200'}`}
+              rows={1}
+              style={{ height: 'auto' }}
+              onInput={(e) => {
+                const target = e.target as HTMLTextAreaElement;
+                target.style.height = 'auto';
+                target.style.height = `${target.scrollHeight}px`;
+              }}
+            />
+          )}
           {hasConflict && (
             <div className="text-[10px] text-red-500 bg-red-50 dark:bg-red-900/20 px-2 py-0.5 rounded-sm mt-1">
               Conflict: Sibling project name uses a reserved prefix.
