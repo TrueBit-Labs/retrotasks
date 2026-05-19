@@ -15,6 +15,8 @@ import { Calendar, Clock, Briefcase, BarChart2, CheckCircle } from 'lucide-react
 import { 
   BarChart, 
   Bar, 
+  LineChart,
+  Line,
   XAxis, 
   YAxis, 
   CartesianGrid, 
@@ -33,6 +35,7 @@ export default function TimesheetPage() {
   const [projectNames, setProjectNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('daily');
+  const [chartType, setChartType] = useState<'bar' | 'line'>('bar');
 
   const services = useMemo(() => {
     if (authLoading) return null;
@@ -215,6 +218,21 @@ export default function TimesheetPage() {
                </button>
              </div>
 
+             <div className="flex bg-neutral-100 dark:bg-neutral-900 p-1 rounded-md border border-neutral-200 dark:border-neutral-800">
+               <button 
+                 onClick={() => setChartType('bar')}
+                 className={`px-3 py-1 text-[10px] uppercase font-bold tracking-tighter rounded transition-all ${chartType === 'bar' ? 'bg-white dark:bg-neutral-800 shadow-sm text-black dark:text-white' : 'text-neutral-500 hover:text-neutral-700'}`}
+               >
+                 Bar
+               </button>
+               <button 
+                 onClick={() => setChartType('line')}
+                 className={`px-3 py-1 text-[10px] uppercase font-bold tracking-tighter rounded transition-all ${chartType === 'line' ? 'bg-white dark:bg-neutral-800 shadow-sm text-black dark:text-white' : 'text-neutral-500 hover:text-neutral-700'}`}
+               >
+                 Line
+               </button>
+             </div>
+
              <div className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-4 py-2 rounded-lg flex items-center gap-4">
                 <Clock className="text-blue-500" size={16} />
                 <div>
@@ -234,38 +252,77 @@ export default function TimesheetPage() {
             </div>
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={timeChartData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888822" />
-                  <XAxis 
-                    dataKey="name" 
-                    fontSize={9} 
-                    tickLine={false} 
-                    axisLine={false} 
-                    tick={{ fill: '#888' }}
-                  />
-                  <YAxis 
-                    fontSize={9} 
-                    tickLine={false} 
-                    axisLine={false} 
-                    tick={{ fill: '#888' }}
-                    label={{ value: 'Hours', angle: -90, position: 'insideLeft', offset: 0, fontSize: 9, fill: '#888' }}
-                  />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: '#111', border: 'none', borderRadius: '4px', fontSize: '10px', color: '#fff' }}
-                    itemStyle={{ padding: '2px 0' }}
-                  />
-                  <Legend iconType="circle" wrapperStyle={{ fontSize: '9px', paddingTop: '20px' }} />
-                  {projectIds.map((id, index) => (
-                    <Bar 
-                      key={id} 
-                      dataKey={id} 
-                      name={id === 'Unassigned' ? 'Personal' : (projectNames[id] || id)} 
-                      stackId="a" 
-                      fill={COLORS[index % COLORS.length]} 
-                      radius={[0, 0, 0, 0]}
+                {chartType === 'bar' ? (
+                  <BarChart data={timeChartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888822" />
+                    <XAxis 
+                      dataKey="name" 
+                      fontSize={9} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tick={{ fill: '#888' }}
+                      height={20}
                     />
-                  ))}
-                </BarChart>
+                    <YAxis 
+                      fontSize={9} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tick={{ fill: '#888' }}
+                      width={40}
+                    />
+                    <Tooltip 
+                      contentStyle={{ backgroundColor: '#111', border: 'none', borderRadius: '4px', fontSize: '10px', color: '#fff' }}
+                      itemStyle={{ padding: '2px 0' }}
+                    />
+                    <Legend iconType="circle" wrapperStyle={{ fontSize: '9px', paddingTop: '20px' }} />
+                    {projectIds.map((id, index) => (
+                      <Bar 
+                        key={id} 
+                        dataKey={id} 
+                        name={id === 'Unassigned' ? 'Personal' : (projectNames[id] || id)} 
+                        stackId="a" 
+                        fill={COLORS[index % COLORS.length]} 
+                        radius={[0, 0, 0, 0]}
+                      />
+                    ))}
+                  </BarChart>
+                ) : (
+                  <LineChart data={timeChartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888822" />
+                    <XAxis 
+                      dataKey="name" 
+                      fontSize={9} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tick={{ fill: '#888' }}
+                      height={20}
+                    />
+                    <YAxis 
+                      fontSize={9} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tick={{ fill: '#888' }}
+                      width={40}
+                    />
+                    <Tooltip 
+                      contentStyle={{ backgroundColor: '#111', border: 'none', borderRadius: '4px', fontSize: '10px', color: '#fff' }}
+                      itemStyle={{ padding: '2px 0' }}
+                    />
+                    <Legend iconType="circle" wrapperStyle={{ fontSize: '9px', paddingTop: '20px' }} />
+                    {projectIds.map((id, index) => (
+                      <Line 
+                        key={id} 
+                        type="monotone"
+                        dataKey={id} 
+                        name={id === 'Unassigned' ? 'Personal' : (projectNames[id] || id)} 
+                        stroke={COLORS[index % COLORS.length]} 
+                        strokeWidth={2}
+                        dot={{ r: 2 }}
+                        activeDot={{ r: 4 }}
+                      />
+                    ))}
+                  </LineChart>
+                )}
               </ResponsiveContainer>
             </div>
           </div>
@@ -277,32 +334,67 @@ export default function TimesheetPage() {
             </div>
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={taskChartData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888822" />
-                  <XAxis 
-                    dataKey="name" 
-                    fontSize={9} 
-                    tickLine={false} 
-                    axisLine={false} 
-                    tick={{ fill: '#888' }}
-                  />
-                  <YAxis 
-                    fontSize={9} 
-                    tickLine={false} 
-                    axisLine={false} 
-                    tick={{ fill: '#888' }}
-                    allowDecimals={false}
-                  />
-                  <Tooltip 
-                    cursor={{ fill: 'transparent' }}
-                    contentStyle={{ backgroundColor: '#111', border: 'none', borderRadius: '4px', fontSize: '10px', color: '#fff' }}
-                  />
-                  <Bar dataKey="completed" fill="#10b981" radius={[4, 4, 0, 0]}>
-                    {taskChartData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill="#10b981" fillOpacity={0.8} />
-                    ))}
-                  </Bar>
-                </BarChart>
+                {chartType === 'bar' ? (
+                  <BarChart data={taskChartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888822" />
+                    <XAxis 
+                      dataKey="name" 
+                      fontSize={9} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tick={{ fill: '#888' }}
+                      height={20}
+                    />
+                    <YAxis 
+                      fontSize={9} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tick={{ fill: '#888' }}
+                      allowDecimals={false}
+                      width={30}
+                    />
+                    <Tooltip 
+                      cursor={{ fill: 'transparent' }}
+                      contentStyle={{ backgroundColor: '#111', border: 'none', borderRadius: '4px', fontSize: '10px', color: '#fff' }}
+                    />
+                    <Bar dataKey="completed" fill="#10b981" radius={[4, 4, 0, 0]}>
+                      {taskChartData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill="#10b981" fillOpacity={0.8} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                ) : (
+                  <LineChart data={taskChartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888822" />
+                    <XAxis 
+                      dataKey="name" 
+                      fontSize={9} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tick={{ fill: '#888' }}
+                      height={20}
+                    />
+                    <YAxis 
+                      fontSize={9} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tick={{ fill: '#888' }}
+                      allowDecimals={false}
+                      width={30}
+                    />
+                    <Tooltip 
+                      contentStyle={{ backgroundColor: '#111', border: 'none', borderRadius: '4px', fontSize: '10px', color: '#fff' }}
+                    />
+                    <Line 
+                      type="monotone" 
+                      dataKey="completed" 
+                      stroke="#10b981" 
+                      strokeWidth={2}
+                      dot={{ r: 2 }}
+                      activeDot={{ r: 4 }}
+                    />
+                  </LineChart>
+                )}
               </ResponsiveContainer>
             </div>
           </div>
