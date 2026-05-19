@@ -2,14 +2,12 @@
 
 import { useMemo, Suspense, useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { TaskTree } from '@retrotasks/ui';
+import { TaskTree, CurrentTask } from '@retrotasks/ui';
 import { Navigation } from '@retrotasks/ui';
 import { FilterToolbar } from '@retrotasks/ui';
 import { useAuth } from '@retrotasks/core';
-import { localTaskService } from '@retrotasks/core';
-import { localProjectService } from '@retrotasks/core';
-import { CloudTaskService } from '@retrotasks/core';
-import { CloudProjectService } from '@retrotasks/core';
+import { localTaskService, localProjectService } from '@retrotasks/core';
+import { CloudTaskService, CloudProjectService } from '@retrotasks/core';
 import { TaskFilters, CustomViewEntity } from '@retrotasks/core';
 import { Project } from '@retrotasks/core';
 
@@ -61,6 +59,20 @@ function HomeContent() {
       )}
 
       <div className="max-w-4xl mx-auto py-8 mt-4">
+        {user && (
+          <CurrentTask 
+            taskService={new CloudTaskService(user.uid)} 
+            projectService={new CloudProjectService(user.uid)}
+            label="Cloud"
+          />
+        )}
+        
+        <CurrentTask 
+          taskService={localTaskService} 
+          projectService={localProjectService}
+          label={user ? "Local" : undefined}
+        />
+
         {user && (
           <>
             <TaskTree 
